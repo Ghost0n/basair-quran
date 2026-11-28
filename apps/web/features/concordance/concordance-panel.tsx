@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { useRouter } from "next/navigation";
@@ -27,6 +27,9 @@ import { useWorkspace } from "@/features/shell/workspace-context";
 import { useSaveAyah } from "@/features/themes/save-ayah-context";
 
 import { t, tn } from "@/lib/i18n";
+
+import { SearchContextView } from "./search-context-view";
+import { leaveSearchContext, useSearchContext } from "./use-search-context";
 
 const api = createQBasairApiClient({ baseUrl: API_BASE_URL });
 
@@ -73,7 +76,13 @@ export function ConcordancePanel() {
 
   const panelRef = useRef<HTMLElement | null>(null);
   const recitation = useRecitation();
-  const resultsKey = state.results.map((result) => `${result.result_key}@${result.page}`).join("|");
+  // «سياق البحث»: a research answer's searches over the whole Quran (`?ctx=`),
+  // in place of an ordinary search's results.
+  const searchContext = useSearchContext();
+  const inContext = searchContext.context !== null;
+  const resultsKey = inContext
+    ? `ctx|${searchContext.raw}|${searchContext.load.status}`
+    : state.results.map((result) => `${result.result_key}@${result.page}`).join("|");
 
   function openVerse(verse: SearchVerse, resultKey: string) {
     const scroller = resultsScroller(panelRef.current);
@@ -216,7 +225,7 @@ export function ConcordancePanel() {
       surah: verse.surah,
       ayah: verse.ayah,
       text: verse.text.trim(),
-      collection: primary?.root,
+      collection: inContext ? undefined : primary?.root,
     });
   }
 
@@ -243,12 +252,84 @@ export function ConcordancePanel() {
     }
   }
 
+  // One verse card: a tap opens it in the reader; ▶ recites it; the pin saves it.
+  function renderVerseRow(verse: SearchVerse, resultKey: string, verseIndex: number, extra?: ReactNode) {
+    const selectionKey = getVerseSelectionKey(resultKey, verse);
+    const isPinned = pinnedAyahIds.has(verse.ayah_id);
+    const isReciting = recitation.current?.surah === verse.surah_id && recitation.current?.ayah === verse.ayah;
+    const isPlaying = isReciting && recitation.isPlaying;
+    // On a phone a tapped result opens the reader, so the list lights
+    // only the verse playing (none when nothing plays); beside the
+    // reader (desk), the verse open in it.
+    const isSelected = isCompact ? isPlaying : selectionKey === state.selectedVerseKey;
+    return (
+      // Card is the primary action (select the verse); the pin is a
+      // nested but real <button>. The row uses role="button" rather
+      // than a <button> element so the pin isn't an invalid
+      // button-in-button. The keydown guard ignores events that
+      // bubble up from the pin.
+      <div
+        key={selectionKey}
+        className={`qb-verse-row${isSelected ? " selected" : ""}`}
+        style={{ "--i": Math.min(verseIndex, 8) } as CSSProperties}
+        role="button"
+        tabIndex={0}
+        aria-pressed={isSelected}
+        onClick={() => openVerse(verse, resultKey)}
+        onKeyDown={(event) => {
+          if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
+            event.preventDefault();
+            openVerse(verse, resultKey);
+          }
+        }}
+      >
+        <div className="vmeta">
+          <span className="surah">{t("سورة")} {verse.surah}</span>
+          <span className="ayah-ref">
+            {formatNumber(verse.surah_id)}:{formatNumber(verse.ayah)}
+          </span>
+          <button
+            type="button"
+            className={`pin listen${isReciting ? " on" : ""}`}
+            aria-label={isPlaying ? t("إيقاف") : t("تلاوة الآية")}
+            aria-pressed={isPlaying}
+            title={t("تلاوة الآية")}
+            onClick={(event) => {
+              event.stopPropagation();
+              playVerse(verse);
+            }}
+          >
+            <Icon name={isPlaying ? "pause" : "play"} size={12} />
+          </button>
+          <button
+            type="button"
+            className={`pin${isPinned ? " on" : ""}`}
+            aria-label={isPinned ? t("مثبّت في الدفتر") : t("ثبّت في الدفتر")}
+            aria-pressed={isPinned}
+            title={t("ثبّت في الدفتر")}
+            onClick={(event) => {
+              event.stopPropagation();
+              // Nothing is saved until «تمّ» in the sheet.
+              pinVerse(verse);
+            }}
+          >
+            <Icon name={isPinned ? "pinFilled" : "pin"} size={12} />
+          </button>
+        </div>
+        {extra}
+        <div className="vtext">{renderHighlightedVerseText(verse.text.trim(), verse.highlights)}</div>
+      </div>
+    );
+  }
+
   const heading = (
     <div className="qb-conc-heading">
-      <div className="kicker">{t("المطابقة")}</div>
-      <h3>{primary ? primary.root : t("البحث")}</h3>
+      <div className="kicker">{inContext ? t("سياق البحث") : t("المطابقة")}</div>
+      <h3>{inContext ? t("آيات البحث في القرآن كله") : primary ? primary.root : t("البحث")}</h3>
       <div className="meta">
-        {primary
+        {inContext
+          ? null
+          : primary
           ? tn("{0} موضع", totalOccurrences, { 0: formatNumber(totalOccurrences) }) + t("، ") + tn("{0} آية", totalVerses, { 0: formatNumber(totalVerses) })
           : t("اكتب جذراً أو كلمة في شريط الأوامر")}
       </div>
@@ -256,7 +337,7 @@ export function ConcordancePanel() {
   );
   const headActions = (
     <div className="qb-side-head-actions">
-      {primary ? (
+      {primary && !inContext ? (
         <button
           type="button"
           className="close"
@@ -277,7 +358,7 @@ export function ConcordancePanel() {
   );
 
   return (
-    <aside className={`qb-side-panel${primary ? "" : " is-empty"}`} ref={panelRef} aria-label={t("لوحة المطابقة")}>
+    <aside className={`qb-side-panel${primary || inContext ? "" : " is-empty"}${inContext ? " is-context" : ""}`} ref={panelRef} aria-label={t("لوحة المطابقة")}>
       {/* Web design: the panel's own summary (the root, its counts) already
           heads the page, so the top bar carries only the command bar and the
           actions — no second summary beside the search field. */}
@@ -291,223 +372,179 @@ export function ConcordancePanel() {
       )}
 
       <div className="qb-side-body">
-        {state.errorMessage ? (
-          <div className="qb-conc-error" role="alert">
-            {state.errorMessage}
-            {state.didYouMean ? (
-              <div className="did-you-mean">
-                <span>{t("هل تقصد:")}</span>
-                <button type="button" onClick={actions.applyDidYouMean}>
-                  {state.didYouMean.text}
-                </button>
-              </div>
-            ) : (
-              <div className="did-you-mean">
-                <button type="button" onClick={() => void actions.runSearch()}>
-                  <Icon name="history" size={13} /> {t("إعادة المحاولة")}
-                </button>
-              </div>
-            )}
-          </div>
-        ) : null}
-
-        {state.isSearching && results.length === 0 ? (
+        {searchContext.context ? (
+          <SearchContextView
+            context={searchContext.context}
+            load={searchContext.load}
+            view={searchContext.view}
+            setView={searchContext.setView}
+            retry={searchContext.retry}
+            renderRow={renderVerseRow}
+            onBackToChat={() => setMode("studio", { params: { ctx: null } })}
+            onPlainSearch={() => {
+              // The first term switched on, as an ordinary search (which leaves the context).
+              const context = searchContext.context;
+              if (!context) return;
+              const term = context.terms.find((_, index) => !searchContext.view.disabled.includes(index)) ?? context.terms[0];
+              leaveSearchContext(term);
+              actions.runQuickExample({ query: term.query, mode: term.mode });
+            }}
+          />
+        ) : (
           <>
-            <div className="qb-conc-skeleton" />
-            <div className="qb-conc-skeleton" />
-            <div className="qb-conc-skeleton" />
-          </>
-        ) : null}
-
-        {!state.isSearching && !state.errorMessage && results.length === 0 ? (
-          <div className="qb-conc-empty">
-            <div className="qb-conc-empty-art" aria-hidden>
-              <Icon name="search" size={26} />
-            </div>
-            <p className="qb-conc-empty-lead">
-              {t("اكتب جذراً أو كلمة قرآنية في شريط الأوامر بالأعلى ↑ لتبدأ البحث.")}
-            </p>
-            {state.quickExamples.length ? (
-              <div className="qb-conc-examples">
-                <span className="lbl">{t("جرّب")}</span>
-                {state.quickExamples.map((example) => (
-                  <button key={example.label} type="button" onClick={() => actions.runQuickExample(example)}>
-                    {example.label}
-                  </button>
-                ))}
+            {state.errorMessage ? (
+              <div className="qb-conc-error" role="alert">
+                {state.errorMessage}
+                {state.didYouMean ? (
+                  <div className="did-you-mean">
+                    <span>{t("هل تقصد:")}</span>
+                    <button type="button" onClick={actions.applyDidYouMean}>
+                      {state.didYouMean.text}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="did-you-mean">
+                    <button type="button" onClick={() => void actions.runSearch()}>
+                      <Icon name="history" size={13} /> {t("إعادة المحاولة")}
+                    </button>
+                  </div>
+                )}
               </div>
             ) : null}
-            <div className="qb-conc-watermark" aria-hidden>
-              {t("ب · ص · ر")}
-            </div>
-          </div>
-        ) : null}
 
-        {primary ? (
-          <div className="qb-root-summary">
-            <div className="root-disp">{web && primary.search_type === "root" ? [...primary.root.replace(/\s/g, "")].join(" ") : primary.root}</div>
-            <div className="root-gloss">
-              {primary.search_type === "root" ? t("جذر قرآني") : t("بحث لفظي")} · {tn("{0} مجموعة", results.length, { 0: formatNumber(results.length) })}
-            </div>
-            <div className="root-stats">
-              <div className="s">
-                <div className="v">{formatNumber(totalOccurrences)}</div>
-                <div className="l">{t("موضع")}</div>
-              </div>
-              <div className="s">
-                <div className="v">{formatNumber(totalVerses)}</div>
-                <div className="l">{t("آية")}</div>
-              </div>
-              <div className="s">
-                <div className="v">{formatNumber(surahCount)}</div>
-                <div className="l">{t("سورة")}</div>
-              </div>
-            </div>
-            <button
-              type="button"
-              className={`qb-follow-root${rootFollowed ? " on" : ""}`}
-              aria-pressed={rootFollowed}
-              title={rootFollowed ? t("إزالة الجذر من المحفوظات") : undefined}
-              onClick={() => void toggleRootBookmark()}
-              disabled={bookmarkBusy}
-            >
-              <Icon name={rootFollowed ? "bookmarkFilled" : "bookmark"} size={13} />
-              {rootFollowed ? t("جذر محفوظ") : t("احفظ هذا الجذر")}
-            </button>
-            {web && spreadCounts ? (
+            {state.isSearching && results.length === 0 ? (
               <>
-                <Ribbon
-                  className="qb-conc-ribbon"
-                  counts={spreadCounts}
-                  label={t("انتشار الجذر في السور")}
-                  height={64}
-                  focus={state.surahFilter ? state.surahFilter - 1 : null}
-                  readout={(i) => t("{0}: {1}", { 0: SURAH_NAMES[i], 1: formatNumber(spreadCounts[i]) })}
-                  restReadout={t("المس سورة لتعرض مواضعها فيها")}
-                  onPick={(i) => {
-                    // A surah without the root has nothing to show; picking the
-                    // filtered surah again (or Esc) shows every surah.
-                    if (i == null || state.surahFilter === i + 1) void actions.filterBySurah(null);
-                    else if (spreadCounts[i]) void actions.filterBySurah(i + 1);
-                  }}
-                />
-                {state.surahFilter ? (
-                  <button type="button" className="qb-conc-filter" onClick={() => void actions.filterBySurah(null)} aria-label={t("اعرض كل السور")}>
-                    {t("سورة {0}", { 0: SURAH_NAMES[state.surahFilter - 1] })}
-                    <Icon name="close" size={13} />
-                  </button>
-                ) : null}
+                <div className="qb-conc-skeleton" />
+                <div className="qb-conc-skeleton" />
+                <div className="qb-conc-skeleton" />
               </>
             ) : null}
-            <button
-              type="button"
-              className="qb-follow-root"
-              style={{ marginTop: 6 }}
-              onClick={() => router.push(`/?mode=heatmap&root=${encodeURIComponent(primary.root)}`)}
-            >
-              <Icon name="graph" size={12} />
-              {t("خريطة انتشار الجذر")}
-            </button>
-          </div>
-        ) : null}
 
-        {results.map((result) => (
-          <div key={result.result_key}>
-            {results.length > 1 ? (
-              <div className="kicker" style={{ margin: "8px 0", fontSize: 10, color: "var(--fg-3)" }}>
-                {result.root}
+            {!state.isSearching && !state.errorMessage && results.length === 0 ? (
+              <div className="qb-conc-empty">
+                <div className="qb-conc-empty-art" aria-hidden>
+                  <Icon name="search" size={26} />
+                </div>
+                <p className="qb-conc-empty-lead">
+                  {t("اكتب جذراً أو كلمة قرآنية في شريط الأوامر بالأعلى ↑ لتبدأ البحث.")}
+                </p>
+                {state.quickExamples.length ? (
+                  <div className="qb-conc-examples">
+                    <span className="lbl">{t("جرّب")}</span>
+                    {state.quickExamples.map((example) => (
+                      <button key={example.label} type="button" onClick={() => actions.runQuickExample(example)}>
+                        {example.label}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+                <div className="qb-conc-watermark" aria-hidden>
+                  {t("ب · ص · ر")}
+                </div>
               </div>
             ) : null}
-            {result.verses.map((verse, verseIndex) => {
-              const selectionKey = getVerseSelectionKey(result.result_key, verse);
-              const isPinned = pinnedAyahIds.has(verse.ayah_id);
-              const isReciting = recitation.current?.surah === verse.surah_id && recitation.current?.ayah === verse.ayah;
-              const isPlaying = isReciting && recitation.isPlaying;
-              // On a phone a tapped result opens the reader, so the list lights
-              // only the verse playing (none when nothing plays); beside the
-              // reader (desk), the verse open in it.
-              const isSelected = isCompact ? isPlaying : selectionKey === state.selectedVerseKey;
-              return (
-                // Card is the primary action (select the verse); the pin is a
-                // nested but real <button>. The row uses role="button" rather
-                // than a <button> element so the pin isn't an invalid
-                // button-in-button. The keydown guard ignores events that
-                // bubble up from the pin.
-                <div
-                  key={selectionKey}
-                  className={`qb-verse-row${isSelected ? " selected" : ""}`}
-                  style={{ "--i": Math.min(verseIndex, 8) } as CSSProperties}
-                  role="button"
-                  tabIndex={0}
-                  aria-pressed={isSelected}
-                  onClick={() => openVerse(verse, result.result_key)}
-                  onKeyDown={(event) => {
-                    if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
-                      event.preventDefault();
-                      openVerse(verse, result.result_key);
-                    }
-                  }}
+
+            {primary ? (
+              <div className="qb-root-summary">
+                <div className="root-disp">{web && primary.search_type === "root" ? [...primary.root.replace(/\s/g, "")].join(" ") : primary.root}</div>
+                <div className="root-gloss">
+                  {primary.search_type === "root" ? t("جذر قرآني") : t("بحث لفظي")} · {tn("{0} مجموعة", results.length, { 0: formatNumber(results.length) })}
+                </div>
+                <div className="root-stats">
+                  <div className="s">
+                    <div className="v">{formatNumber(totalOccurrences)}</div>
+                    <div className="l">{t("موضع")}</div>
+                  </div>
+                  <div className="s">
+                    <div className="v">{formatNumber(totalVerses)}</div>
+                    <div className="l">{t("آية")}</div>
+                  </div>
+                  <div className="s">
+                    <div className="v">{formatNumber(surahCount)}</div>
+                    <div className="l">{t("سورة")}</div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className={`qb-follow-root${rootFollowed ? " on" : ""}`}
+                  aria-pressed={rootFollowed}
+                  title={rootFollowed ? t("إزالة الجذر من المحفوظات") : undefined}
+                  onClick={() => void toggleRootBookmark()}
+                  disabled={bookmarkBusy}
                 >
-                  <div className="vmeta">
-                    <span className="surah">{t("سورة")} {verse.surah}</span>
-                    <span className="ayah-ref">
-                      {formatNumber(verse.surah_id)}:{formatNumber(verse.ayah)}
+                  <Icon name={rootFollowed ? "bookmarkFilled" : "bookmark"} size={13} />
+                  {rootFollowed ? t("جذر محفوظ") : t("احفظ هذا الجذر")}
+                </button>
+                {web && spreadCounts ? (
+                  <>
+                    <Ribbon
+                      className="qb-conc-ribbon"
+                      counts={spreadCounts}
+                      label={t("انتشار الجذر في السور")}
+                      height={64}
+                      focus={state.surahFilter ? state.surahFilter - 1 : null}
+                      readout={(i) => t("{0}: {1}", { 0: SURAH_NAMES[i], 1: formatNumber(spreadCounts[i]) })}
+                      restReadout={t("المس سورة لتعرض مواضعها فيها")}
+                      onPick={(i) => {
+                        // A surah without the root has nothing to show; picking the
+                        // filtered surah again (or Esc) shows every surah.
+                        if (i == null || state.surahFilter === i + 1) void actions.filterBySurah(null);
+                        else if (spreadCounts[i]) void actions.filterBySurah(i + 1);
+                      }}
+                    />
+                    {state.surahFilter ? (
+                      <button type="button" className="qb-conc-filter" onClick={() => void actions.filterBySurah(null)} aria-label={t("اعرض كل السور")}>
+                        {t("سورة {0}", { 0: SURAH_NAMES[state.surahFilter - 1] })}
+                        <Icon name="close" size={13} />
+                      </button>
+                    ) : null}
+                  </>
+                ) : null}
+                <button
+                  type="button"
+                  className="qb-follow-root"
+                  style={{ marginTop: 6 }}
+                  onClick={() => router.push(`/?mode=heatmap&root=${encodeURIComponent(primary.root)}`)}
+                >
+                  <Icon name="graph" size={12} />
+                  {t("خريطة انتشار الجذر")}
+                </button>
+              </div>
+            ) : null}
+
+            {results.map((result) => (
+              <div key={result.result_key}>
+                {results.length > 1 ? (
+                  <div className="kicker" style={{ margin: "8px 0", fontSize: 10, color: "var(--fg-3)" }}>
+                    {result.root}
+                  </div>
+                ) : null}
+                {result.verses.map((verse, verseIndex) => renderVerseRow(verse, result.result_key, verseIndex))}
+                {result.total_pages > 1 ? (
+                  <div className="qb-conc-pager">
+                    <button
+                      type="button"
+                      disabled={result.page <= 1}
+                      onClick={() => void goToPage(result.result_key, result.page - 1)}
+                    >
+                      {t("السابق")}
+                    </button>
+                    <span className="count" dir="ltr">
+                      {formatNumber(result.page)} / {formatNumber(result.total_pages)}
                     </span>
                     <button
                       type="button"
-                      className={`pin listen${isReciting ? " on" : ""}`}
-                      aria-label={isPlaying ? t("إيقاف") : t("تلاوة الآية")}
-                      aria-pressed={isPlaying}
-                      title={t("تلاوة الآية")}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        playVerse(verse);
-                      }}
+                      disabled={result.page >= result.total_pages}
+                      onClick={() => void goToPage(result.result_key, result.page + 1)}
                     >
-                      <Icon name={isPlaying ? "pause" : "play"} size={12} />
-                    </button>
-                    <button
-                      type="button"
-                      className={`pin${isPinned ? " on" : ""}`}
-                      aria-label={isPinned ? t("مثبّت في الدفتر") : t("ثبّت في الدفتر")}
-                      aria-pressed={isPinned}
-                      title={t("ثبّت في الدفتر")}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        // Nothing is saved until «تمّ» in the sheet.
-                        pinVerse(verse);
-                      }}
-                    >
-                      <Icon name={isPinned ? "pinFilled" : "pin"} size={12} />
+                      {t("التالي")}
                     </button>
                   </div>
-                  <div className="vtext">{renderHighlightedVerseText(verse.text.trim(), verse.highlights)}</div>
-                </div>
-              );
-            })}
-            {result.total_pages > 1 ? (
-              <div className="qb-conc-pager">
-                <button
-                  type="button"
-                  disabled={result.page <= 1}
-                  onClick={() => void goToPage(result.result_key, result.page - 1)}
-                >
-                  {t("السابق")}
-                </button>
-                <span className="count" dir="ltr">
-                  {formatNumber(result.page)} / {formatNumber(result.total_pages)}
-                </span>
-                <button
-                  type="button"
-                  disabled={result.page >= result.total_pages}
-                  onClick={() => void goToPage(result.result_key, result.page + 1)}
-                >
-                  {t("التالي")}
-                </button>
+                ) : null}
               </div>
-            ) : null}
-          </div>
-        ))}
+            ))}
+          </>
+        )}
       </div>
     </aside>
   );

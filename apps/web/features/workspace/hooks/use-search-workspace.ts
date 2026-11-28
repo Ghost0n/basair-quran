@@ -263,6 +263,8 @@ export function useSearchWorkspace() {
     sp.set("mode", "search");
     sp.set("q", reflectedQuery);
     sp.set("sm", reflectedMode);
+    // An ordinary search leaves a research answer's «سياق البحث».
+    sp.delete("ctx");
     goTo(`/?${sp.toString()}`, true);
   }
 
@@ -737,11 +739,12 @@ export function useSearchWorkspace() {
         return;
       }
       inputRef.current?.focus();
-      // Drop the shareable search params so the URL doesn't go stale.
+      // Drop the shareable search params (and a «سياق البحث») so the URL doesn't go stale.
       const sp = new URLSearchParams(window.location.search);
-      if (sp.has("q") || sp.has("sm")) {
+      if (sp.has("q") || sp.has("sm") || sp.has("ctx")) {
         sp.delete("q");
         sp.delete("sm");
+        sp.delete("ctx");
         const next = sp.toString();
         router.replace(next ? `/?${next}` : "/", { scroll: false });
       }

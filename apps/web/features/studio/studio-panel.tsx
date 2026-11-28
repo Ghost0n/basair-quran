@@ -3,7 +3,7 @@
 import "@/features/reading/reading.css";
 import "./studio.css";
 
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 
@@ -32,6 +32,7 @@ import { useWorkspace } from "@/features/shell/workspace-context";
 
 import { ExportModal } from "@/features/export/export-modal";
 import { documentFromSession } from "@/features/documents/convert";
+import { encodeSearchContext, searchContextFromAnswer } from "@/features/concordance/search-context";
 import { createDocumentUrl } from "@/features/documents/open-document";
 
 import { AiPicker } from "./ai-picker";
@@ -503,6 +504,7 @@ export function StudioPanel() {
                   key={`${active.id}-${index}`}
                   response={message.response}
                   fallback={message.content}
+                  question={active.messages[index - 1]?.role === "user" ? active.messages[index - 1].content : ""}
                   onJump={(ayahId, mushafId, highlights) =>
                     void mushaf.loadByAyah(mushafId || state.selectedMushaf, ayahId, highlights)
                   }
@@ -687,10 +689,13 @@ function SessionsSheet({
 function BotMessage({
   response,
   fallback,
+  question,
   onJump,
 }: {
   response?: ResearchAgentResponse;
   fallback: string;
+  /** The question this message answers (the heading of its «سياق البحث»). */
+  question: string;
   onJump: (ayahId: number, mushafId: number, highlights: number[]) => void;
 }) {
   const formatNumber = useNumerals();
@@ -741,7 +746,9 @@ function BotMessage({
           {ayahs.map((ayah, index) => (
             <EvidenceRow key={ayah.ayah_id} ayah={ayah} index={index} onJump={onJump} />
           ))}
-          {response ? <MoreAyahs response={response} onJump={onJump} /> : null}
+          {response ? (
+            <MoreAyahs response={response} onJump={onJump} besideMore={<SearchAllAyahs response={response} question={question} />} />
+          ) : null}
         </div>
       ) : null}
 
@@ -791,14 +798,15 @@ function EvidenceRow({ ayah, index, onJump }: { ayah: SearchVerse; index: number
  * model involved), a few at a time, set apart from the evidence the answer
  * rests on. Not kept with the session.
  */
-function MoreAyahs({ response, onJump }: { response: ResearchAgentResponse; onJump: JumpTo }) {
+function MoreAyahs({ response, onJump, besideMore }: { response: ResearchAgentResponse; onJump: JumpTo; besideMore?: ReactNode }) {
   const formatNumber = useNumerals();
   const [pool, setPool] = useState<SearchVerse[] | null>(null);
   const [shown, setShown] = useState(0);
   const [state, setState] = useState<"idle" | "loading" | "failed">("idle");
   const shownBefore = response.ayahs.length;
 
-  if (!hasMoreAyahs(response.searches ?? [], shownBefore)) return null;
+  // Nothing more to show here: the search page's full list still stands on its own.
+  if (!hasMoreAyahs(response.searches ?? [], shownBefore)) return besideMore ? <div className="ev-actions">{besideMore}</div> : null;
 
   async function showMore() {
     if (state === "loading") return;
@@ -835,18 +843,43 @@ function MoreAyahs({ response, onJump }: { response: ResearchAgentResponse; onJu
         <EvidenceRow key={ayah.ayah_id} ayah={ayah} index={shownBefore + index} onJump={onJump} />
       ))}
       {pool !== null && pool.length === 0 ? <div className="ev-more-label">{t("لا آيات أخرى في هذا البحث.")}</div> : null}
-      {exhausted ? null : (
-        <button type="button" className="ev-more" onClick={() => void showMore()} disabled={state === "loading"}>
-          <Icon name="plus" size={13} />
-          <span>
-            {state === "loading"
-              ? t("جارٍ البحث…")
-              : state === "failed"
-                ? t("تعذّر جلب آيات أخرى. حاول مرة أخرى.")
-                : t("آيات أخرى ({0})", { 0: formatNumber(MORE_AYAHS_STEP) })}
-          </span>
-        </button>
-      )}
+      <div className="ev-actions">
+        {exhausted ? null : (
+          <button type="button" className="ev-more" onClick={() => void showMore()} disabled={state === "loading"}>
+            <Icon name="plus" size={13} />
+            <span>
+              {state === "loading"
+                ? t("جارٍ البحث…")
+                : state === "failed"
+                  ? t("تعذّر جلب آيات أخرى. حاول مرة أخرى.")
+                  : t("آيات أخرى ({0})", { 0: formatNumber(MORE_AYAHS_STEP) })}
+            </span>
+          </button>
+        )}
+        {besideMore}
+      </div>
     </>
+  );
+}
+
+/**
+ * «كل آيات هذا البحث في القرآن»: the answer's own Quran searches run again over
+ * the whole Quran (no model involved), listed on the search page under a
+ * «سياق البحث» heading (features/concordance/search-context.ts).
+ */
+function SearchAllAyahs({ response, question }: { response: ResearchAgentResponse; question: string }) {
+  const { setMode } = useShellMode();
+  const context = searchContextFromAnswer(question, response);
+  if (!context) return null;
+  return (
+    <button
+      type="button"
+      className="ev-more ev-all"
+      title={t("يفتح في صفحة البحث كل الآيات التي تطابق مصطلحات هذا الجواب، دون ذكاء اصطناعي.")}
+      onClick={() => setMode("search", { params: { ctx: encodeSearchContext(context), q: null, sm: null } })}
+    >
+      <Icon name="search" size={13} />
+      <span>{t("كل آيات هذا البحث في القرآن")}</span>
+    </button>
   );
 }

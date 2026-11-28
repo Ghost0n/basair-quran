@@ -43,6 +43,12 @@ ENV NODE_ENV=production \
 
 WORKDIR /app
 
+# Debian's security fixes released since the base image was published
+# (libpam, libzstd…) are installed, so they are in the image Trivy scans.
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
+
 # The server runs with `node` alone: drop the base image's npm, npx and
 # corepack (package tools whose bundled dependencies carry known vulnerabilities).
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \

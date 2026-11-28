@@ -7,8 +7,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# ffmpeg prepares the recitations (scripts/build_recitations.py).
+# ffmpeg prepares the recitations (scripts/build_recitations.py). The base
+# image's own packages are upgraded too, so Debian's security fixes released
+# since it was published (libpam, libzstd…) are in the image Trivy scans.
 RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 
