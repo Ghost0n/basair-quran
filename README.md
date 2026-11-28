@@ -54,6 +54,8 @@ flowchart LR
 
 The model only proposes search terms and writes the answer. The ayahs come from the same deterministic search as the search page.
 
+Under an answer, «كل آيات هذا البحث في القرآن» opens the search page on a **search context** («سياق البحث»): every ayah of the whole Quran that the answer's own searches find, run again with no model involved, in mushaf order. The question heads the page in place of the search bar. The ayahs the answer cited are marked, and each term can be switched off or the list grouped by term. It lists the ayahs that hold the answer's terms, not every ayah on the topic.
+
 ## Repository
 
 | Path | What |
