@@ -7,7 +7,9 @@ const rootDir = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
   // Same JSX runtime as Next, so component modules can be rendered in tests (react-dom/server).
-  esbuild: { jsx: "automatic" },
+  // Vite 8 transforms with Oxc (the `esbuild` option is ignored); without this
+  // it follows tsconfig's `jsx: "preserve"` (Next's) and leaves JSX untransformed.
+  oxc: { jsx: { runtime: "automatic" } },
   resolve: {
     alias: {
       "@": rootDir,

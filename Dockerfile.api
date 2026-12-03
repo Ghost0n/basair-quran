@@ -7,8 +7,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# ffmpeg prepares the recitations (scripts/build_recitations.py).
+# ffmpeg prepares the recitations (scripts/build_recitations.py). The upgrade
+# brings in Debian's security fixes published since the base image was built.
 RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 

@@ -7,7 +7,7 @@
 ARG KEYCLOAK_VERSION=26.8.2
 
 # The email-code provider (its unit tests run here too).
-FROM maven:3.9-eclipse-temurin-21 AS email-code
+FROM maven:3.10.0-eclipse-temurin-27 AS email-code
 WORKDIR /src
 COPY apps/keycloak-email-code/pom.xml ./
 RUN --mount=type=cache,target=/root/.m2 mvn -B -q dependency:go-offline
@@ -24,7 +24,7 @@ RUN --mount=type=cache,target=/root/.m2 mvn -B -q dependency:copy \
 
 # The theme: Keycloakify needs Node (the workspace's pnpm) and Maven together.
 FROM node:22-bookworm-slim AS node
-FROM maven:3.9-eclipse-temurin-21 AS theme
+FROM maven:3.10.0-eclipse-temurin-27 AS theme
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
 # The node image's own links (Keycloakify runs `npx vite` itself).
@@ -62,7 +62,29 @@ ENV KC_DB=postgres \
     KC_HEALTH_ENABLED=true
 RUN /opt/keycloak/bin/kc.sh build
 
+# Keycloak's OS (UBI 9 micro, no package manager) with the security fixes
+# published since the Keycloak image was built: dnf upgrades a copy of its root
+# from UBI's repositories, and /patch keeps only the files of the upgraded
+# packages and the rpm database (what Trivy reads), copied over the image below.
+FROM quay.io/keycloak/keycloak:${KEYCLOAK_VERSION} AS keycloak-os
+FROM registry.access.redhat.com/ubi9/ubi AS os-patch
+COPY --from=keycloak-os / /mnt/rootfs
+RUN rpm --root /mnt/rootfs -qa | sort > /tmp/before \
+ && dnf --installroot=/mnt/rootfs --releasever=9 --setopt=reposdir=/etc/yum.repos.d \
+      --disableplugin=subscription-manager --setopt=install_weak_deps=false --nodocs -y upgrade \
+ && dnf --installroot=/mnt/rootfs --releasever=9 --setopt=reposdir=/etc/yum.repos.d \
+      --disableplugin=subscription-manager clean all \
+ && rpm --root /mnt/rootfs -qa | sort > /tmp/after \
+ && comm -13 /tmp/before /tmp/after > /tmp/upgraded \
+ && echo "Upgraded:" && cat /tmp/upgraded \
+ && { xargs -r rpm --root /mnt/rootfs -ql < /tmp/upgraded; \
+      find /mnt/rootfs/var/lib/rpm -mindepth 1 ! -name '*-shm' | sed 's|^/mnt/rootfs||'; } \
+    | while read -r f; do if [ -e "/mnt/rootfs$f" ] || [ -L "/mnt/rootfs$f" ]; then echo ".$f"; fi; done > /tmp/files \
+ && mkdir /patch \
+ && tar -C /mnt/rootfs --no-recursion -cf - -T /tmp/files | tar -C /patch -xpf -
+
 FROM quay.io/keycloak/keycloak:${KEYCLOAK_VERSION}
+COPY --from=os-patch /patch/ /
 # Keycloak's own layout: owned by 1000, group 0 (any uid in group 0 may write data/).
 COPY --from=build --chown=1000:0 /opt/keycloak/ /opt/keycloak/
 ENV KC_DB=postgres \
