@@ -44,9 +44,13 @@ ENV NODE_ENV=production \
 WORKDIR /app
 
 # The server runs with `node` alone: drop the base image's npm, npx and
-# corepack (package tools whose bundled dependencies carry known vulnerabilities).
+# corepack (package tools whose bundled dependencies carry known vulnerabilities),
+# and bring in Debian's security fixes published since the base image was built.
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
-      /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
+      /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+    && apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
 
 # Not root: the image's `node` user (the server writes its cache under .next).
 COPY --from=builder --chown=node:node /app/apps/web/.next/standalone ./
