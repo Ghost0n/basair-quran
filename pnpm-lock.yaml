@@ -76,8 +76,8 @@ importers:
         specifier: 8.0.3
         version: 8.0.3(@capacitor/core@8.6.3)
       '@capacitor/splash-screen':
-        specifier: 8.0.2
-        version: 8.0.2(@capacitor/core@8.6.3)
+        specifier: 9.0.2
+        version: 9.0.2(@capacitor/core@8.6.3)
       '@capgo/capacitor-media-session':
         specifier: 8.1.12
         version: 8.1.12(@capacitor/core@8.6.3)
@@ -110,8 +110,8 @@ importers:
         specifier: 8.0.3
         version: 8.0.3(@capacitor/core@8.6.3)
       '@capacitor/splash-screen':
-        specifier: 8.0.2
-        version: 8.0.2(@capacitor/core@8.6.3)
+        specifier: 9.0.2
+        version: 9.0.2(@capacitor/core@8.6.3)
       '@capgo/capacitor-media-session':
         specifier: 8.1.12
         version: 8.1.12(@capacitor/core@8.6.3)
@@ -236,10 +236,10 @@ packages:
     peerDependencies:
       '@capacitor/core': '>=8.0.0'
 
-  '@capacitor/splash-screen@8.0.2':
-    resolution: {integrity: sha512-0C6rYScr13WfAE9nPl4ScOQynmjFv9NT3Th+RZkD4ezYHmER6mcl1/lDYsv7jg3Rj3FOvLrlTlmNkUrr83kZzQ==}
+  '@capacitor/splash-screen@9.0.2':
+    resolution: {integrity: sha512-QqgT53tX5Pi1GcdDdvjUAX5bV3sn5+ULZh+F53VIpYvc+vh804zkcgoGYHHFxfv/dicXe+mYZ/YX3r1ZKaFwTA==}
     peerDependencies:
-      '@capacitor/core': '>=8.0.0'
+      '@capacitor/core': '>=9.0.0'
 
   '@capacitor/synapse@1.0.4':
     resolution: {integrity: sha512-/C1FUo8/OkKuAT4nCIu/34ny9siNHr9qtFezu4kxm6GY1wNFxrCFWjfYx5C1tUhVGz3fxBABegupkpjXvjCHrw==}
@@ -1910,7 +1910,7 @@ snapshots:
     dependencies:
       '@capacitor/core': 8.6.3
 
-  '@capacitor/splash-screen@8.0.2(@capacitor/core@8.6.3)':
+  '@capacitor/splash-screen@9.0.2(@capacitor/core@8.6.3)':
     dependencies:
       '@capacitor/core': 8.6.3
 
