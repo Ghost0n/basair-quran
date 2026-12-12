@@ -9,7 +9,11 @@ WORKDIR /app
 
 # ffmpeg prepares the recitations (scripts/build_recitations.py). The upgrade
 # brings in Debian's security fixes published since the base image was built.
-RUN apt-get update \
+# OS_PATCH_DATE (the build day, set by the CI and release workflows) keeps the
+# layer cache from serving an upgrade older than today.
+ARG OS_PATCH_DATE=unset
+RUN echo "OS packages patched on ${OS_PATCH_DATE}" \
+    && apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends ffmpeg \
     && rm -rf /var/lib/apt/lists/*
