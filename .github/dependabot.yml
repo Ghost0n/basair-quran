@@ -23,6 +23,17 @@ updates:
       # (the native compiler, used everywhere else) no longer ships.
       - dependency-name: typescript-api
         update-types: [version-update:semver-major]
+      # A Capacitor major moves together, on purpose, in one change: every
+      # @capacitor/* package and the community plugins (their majors require
+      # the same @capacitor/core major), the native projects in apps/mobile
+      # (`npx cap migrate`), a Mobile workflow build and a check on devices.
+      # One-package major PRs can't pass alone, and PR CI doesn't build mobile.
+      - dependency-name: "@capacitor/*"
+        update-types: [version-update:semver-major]
+      - dependency-name: "@capacitor-community/*"
+        update-types: [version-update:semver-major]
+      - dependency-name: "@capgo/capacitor-media-session"
+        update-types: [version-update:semver-major]
   - package-ecosystem: pip
     directory: /
     target-branch: develop
