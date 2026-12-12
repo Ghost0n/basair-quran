@@ -519,6 +519,12 @@ once in a while.
 - The **Release** workflow scans each built image (OS packages and libraries)
   with the same rule before pushing it.
 
+Each image upgrades its OS packages when it is built (`apt-get upgrade`;
+Keycloak's UBI 9 micro through a `dnf upgrade` stage). The workflows pass the
+build day as `OS_PATCH_DATE`, so that layer is rebuilt at least once a day
+instead of coming from the layer cache with older packages (a fix published
+after the day's first build reaches the images the next day).
+
 A finding that can't be fixed yet and is accepted goes in `.trivyignore`, one
 ID per line, with the reason and when to look again. Fix rather than ignore:
 most findings go away by upgrading the dependency or the base image.

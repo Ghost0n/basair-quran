@@ -69,7 +69,11 @@ RUN /opt/keycloak/bin/kc.sh build
 FROM quay.io/keycloak/keycloak:${KEYCLOAK_VERSION} AS keycloak-os
 FROM registry.access.redhat.com/ubi9/ubi AS os-patch
 COPY --from=keycloak-os / /mnt/rootfs
-RUN rpm --root /mnt/rootfs -qa | sort > /tmp/before \
+# OS_PATCH_DATE (the build day, set by the CI and release workflows) keeps the
+# layer cache from serving an upgrade older than today.
+ARG OS_PATCH_DATE=unset
+RUN echo "OS packages patched on ${OS_PATCH_DATE}" \
+ && rpm --root /mnt/rootfs -qa | sort > /tmp/before \
  && dnf --installroot=/mnt/rootfs --releasever=9 --setopt=reposdir=/etc/yum.repos.d \
       --disableplugin=subscription-manager --setopt=install_weak_deps=false --nodocs -y upgrade \
  && dnf --installroot=/mnt/rootfs --releasever=9 --setopt=reposdir=/etc/yum.repos.d \

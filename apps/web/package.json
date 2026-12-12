@@ -26,7 +26,7 @@
     "@q-basair/offline-engine": "workspace:*",
     "@q-basair/shared": "workspace:*",
     "@xyflow/react": "^13.0.3",
-    "next": "16.4.6",
+    "next": "16.5.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "sql.js": "1.17.0"
@@ -39,6 +39,6 @@
     "happy-dom": "21.0.4",
     "typescript": "7.0.2",
     "typescript-api": "npm:typescript@6.0.3",
-    "vitest": "5.1.1"
+    "vitest": "5.1.2"
   }
 }
