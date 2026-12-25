@@ -51,7 +51,7 @@ Contents:
 |---|---|
 | Stack | `docker-compose.yml` — `nginx` (the only public entrypoint), `web`, `api`, `worker`, `certbot` (on demand), and with the `keycloak` profile `keycloak` + `keycloak-db` ([Keycloak](#keycloak)) |
 | Images | `ghcr.io/ghost0n/basair-quran-api:<commit>`, `…-web:<commit>` and `…-keycloak:<commit>` (also `:latest`) |
-| nginx | `deploy/nginx/` — HTTP and HTTPS site templates, rate limits, the API cache, security headers |
+| nginx | `deploy/nginx/` — HTTP and HTTPS site templates, rate limits, the API cache, security headers (`Cross-Origin-Resource-Policy: same-origin`, except the prepared recitations and the brand images `icon-192/icon-512/apple-touch-icon/og-image.png`, which other sites and mail clients embed, such as the logo in email signatures) |
 | Server scripts | `deploy/server/setup.sh` (once), `deploy.sh` (each release, rollback), `tls.sh` (certificate), `backup.sh` (nightly) |
 | Settings | `/srv/q-basair/.env.production` on the server (template: `.env.production.example`) |
 | Generated data | `/srv/q-basair/data/` — never in git, rebuilt by the deploy's data jobs |

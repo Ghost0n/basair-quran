@@ -619,6 +619,13 @@ Saving an ayah highlights it with themes — named colours that group saved ayah
 
 ## Research agent notes
 
+- **Search context** («سياق البحث», web only, no API change): from an answer, the web lists
+  every ayah its `searches` find, using the unpaginated `GET /api/search` once per search that
+  found ayahs (`result_count > 0`), merged and de-duplicated by `ayah_id`, in mushaf order
+  (`global_index`). It runs no model. The question, the searches, the answer's ayah ids and the
+  mushaf travel in the search page's URL (`/?mode=search&ctx=…`, base64url JSON,
+  `apps/web/features/concordance/search-context.ts`). The offline engine already serves
+  `/api/search`.
 - **A reader's own AI provider** (`docs/ai-connections.md`): `X-QBasair-LLM-Provider`
   (`openrouter` · `openai` · `anthropic` · `gemini` · `mistral` · `deepseek` · `groq` · `xai` ·
   `ollama`), `X-QBasair-LLM-Key` (the reader's key; required), `X-QBasair-LLM-Model`. The
