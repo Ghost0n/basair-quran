@@ -161,6 +161,24 @@ export interface PaginatedSearchResponse {
   results: PaginatedSearchResult[];
 }
 
+/** `/api/search`: one result per matched root (or word/phrase) with every verse, unpaginated. */
+export interface LegacySearchResult {
+  root: string;
+  root_id?: number | null;
+  total_occurrences: number;
+  total_verses: number;
+  verses: SearchVerse[];
+  search_type: string;
+  match_type?: "word" | "phrase";
+}
+
+export interface LegacySearchResponse {
+  found: boolean;
+  message?: string;
+  results: LegacySearchResult[];
+  did_you_mean?: DidYouMeanSuggestion;
+}
+
 export interface SearchResultPageResponse {
   found: boolean;
   result: PaginatedSearchResult;

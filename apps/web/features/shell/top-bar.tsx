@@ -3,6 +3,8 @@
 import { useLayoutEffect, useRef } from "react";
 
 import { Icon } from "@/components/icon";
+import { SearchContextBar } from "@/features/concordance/search-context-view";
+import { leaveSearchContext, useSearchContextParam } from "@/features/concordance/use-search-context";
 import { useBand } from "@/lib/bands";
 import { useWebDesign } from "@/lib/use-web-design";
 
@@ -53,9 +55,30 @@ export function TopBar() {
 
   return (
     <div className="qb-topbar">
-      <CommandBar />
+      <SearchField />
     </div>
   );
+}
+
+/**
+ * Search's field: the command bar, or — on a research answer's «سياق البحث»
+ * (`?ctx=`) — the context it comes from, with a way back to an ordinary search.
+ */
+function SearchField() {
+  const { context } = useSearchContextParam();
+  const { actions } = useWorkspace();
+  if (context) {
+    return (
+      <SearchContextBar
+        context={context}
+        onExit={() => {
+          leaveSearchContext();
+          actions.resetSearch();
+        }}
+      />
+    );
+  }
+  return <CommandBar />;
 }
 
 /**
@@ -111,7 +134,7 @@ function WebTopBar({ mode }: { mode: ShellMode }) {
       {reading ? null : (
         <div className="qb-topbar-page">
           <div id="qb-topbar-slot" className="qb-topbar-slot" />
-          {mode === "search" || mode === "home" ? <CommandBar /> : null}
+          {mode === "search" ? <SearchField /> : mode === "home" ? <CommandBar /> : null}
           <div id="qb-topbar-actions" className="qb-topbar-actions" />
         </div>
       )}

@@ -70,6 +70,7 @@ import type {
   ReciterItem,
   RootDistributionResponse,
   ResearchAgentSettingsResponse,
+  LegacySearchResponse,
   PaginatedSearchResponse,
   MushafPageLayoutResponse,
   QuranPageResponse,
@@ -355,6 +356,14 @@ export function createQBasairApiClient(options: QBasairApiClientOptions) {
           with_chakl: withChakl,
         }),
       });
+    },
+    /**
+     * Every verse a search finds, unpaginated (`/api/search`): one result per
+     * matched root, or the word/phrase. The search page's «سياق البحث» reads
+     * a research answer's own searches with it.
+     */
+    searchAll(query: string, mode: SearchMode, mushaf: number): Promise<LegacySearchResponse> {
+      return request<LegacySearchResponse>(`/search?q=${encodeURIComponent(query)}&mode=${mode}&mushaf=${mushaf}`);
     },
     /** `surah` (1–114) keeps only that surah's verses: their counts and pages describe that surah. */
     searchV2(query: string, mode: SearchMode, mushaf: number, pageSize: number, surah?: number | null): Promise<PaginatedSearchResponse> {

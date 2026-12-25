@@ -1007,3 +1007,19 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* «آيات أخرى» and «كل آيات هذا البحث في القرآن» side by side. */
+.qb-msg.bot .ev-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.qb-msg.bot .ev-actions .ev-more { margin-top: 0; }
+/* The search page's full list: a filled gold action, set apart from «آيات أخرى». */
+.qb-msg.bot .ev-all {
+  border-style: solid;
+  border-color: var(--border-focus);
+  background: var(--gold-a08);
+}
