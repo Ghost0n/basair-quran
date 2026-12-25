@@ -43,16 +43,18 @@ ENV NODE_ENV=production \
 
 WORKDIR /app
 
-# Debian's security fixes released since the base image was published
-# (libpam, libzstd…) are installed, so they are in the image Trivy scans.
-RUN apt-get update \
+# The server runs with `node` alone: drop the base image's npm, npx and
+# corepack (package tools whose bundled dependencies carry known vulnerabilities),
+# and bring in Debian's security fixes published since the base image was built.
+# OS_PATCH_DATE (the build day, set by the CI and release workflows) keeps the
+# layer cache from serving an upgrade older than today.
+ARG OS_PATCH_DATE=unset
+RUN echo "OS packages patched on ${OS_PATCH_DATE}" \
+    && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+      /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+    && apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
-
-# The server runs with `node` alone: drop the base image's npm, npx and
-# corepack (package tools whose bundled dependencies carry known vulnerabilities).
-RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
-      /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 
 # Not root: the image's `node` user (the server writes its cache under .next).
 COPY --from=builder --chown=node:node /app/apps/web/.next/standalone ./

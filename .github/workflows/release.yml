@@ -58,6 +58,12 @@ jobs:
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
+      # Today's date: the images' OS-upgrade layer is rebuilt once a day rather
+      # than served from the layer cache with yesterday's packages.
+      - name: OS patch date
+        id: os-patch
+        run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -80,6 +86,7 @@ jobs:
             NEXT_PUBLIC_AUTH_ENABLED=${{ vars.NEXT_PUBLIC_AUTH_ENABLED || '1' }}
             NEXT_PUBLIC_SITE_URL=https://${{ env.PUBLIC_DOMAIN }}
             QBASAIR_API_ORIGIN=http://api:8001
+            OS_PATCH_DATE=${{ steps.os-patch.outputs.date }}
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
 
