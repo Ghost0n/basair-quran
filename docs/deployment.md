@@ -331,7 +331,8 @@ Release workflow builds, scans, pushes and deploys that commit. A release:
    fix available stops the release before anything is pushed;
 3. pushes `…-api:<commit>`, `…-web:<commit>`, `…-keycloak:<commit>` and `:latest` to GHCR;
 4. copies the deploy files to the server (never deleting anything there);
-5. runs `deploy.sh --tag <commit> --jobs <tags>`: pulls, restarts on the new
+5. runs `deploy.sh --tag <commit> --jobs <tags>`: pulls (an interrupted
+   download is tried again, up to 5 times), restarts on the new
    images, runs the blocking data jobs, waits up to 5 minutes for
    `/api/ready` to report `{"db": true, "commit": "<commit>"}` — **if it
    doesn't, the previous release is started again and the run fails**;
@@ -611,6 +612,7 @@ df -h /srv && du -sh data/*            # disk
 | The deploy stops on `ERROR:` lines from `check-env.sh`, or Compose says `unexpected character … in variable name` | the named lines of `.env.production`: a byte order mark (save as UTF-8 without BOM), CRLF (`sed -i 's/\r$//' .env.production`), a stray line, or local addresses from a test copy |
 | The API is unhealthy after a `dc up -d` by hand | a deploy older than this check didn't write the deploy user's uid into `.env.production`, so Compose ran the API as uid 1000: `QBASAIR_RUN_UID="$(id -u)" QBASAIR_RUN_GID="$(id -g)" QBASAIR_COMMIT_SHA="$(cat .deploy/current)" dc up -d` (the next deploy writes them) |
 | `Host key verification failed` | the server was reinstalled: refresh `DEPLOY_KNOWN_HOSTS` (`ssh-keyscan`) |
+| `failed to copy: … connection reset by peer` then `could not pull the images of <commit> after 5 tries` | the server's link to GHCR kept dropping; nothing was restarted, the running release is untouched. Rerun the deploy job (the images are already in GHCR) |
 | `denied` when pulling from ghcr.io | the packages `basair-quran-api` / `basair-quran-web` / `basair-quran-keycloak` must stay linked to this repository (Packages → package settings → "Manage Actions access") |
 | The site shows a 502 | `dc ps` — a service still starting (the API builds `quran.db` on first start) or unhealthy (`dc logs`) |
 | A certificate warning | `ls letsencrypt/live/basairquran.com/`; `./deploy/server/tls.sh issue`; with Cloudflare, SSL mode Full (strict) |
