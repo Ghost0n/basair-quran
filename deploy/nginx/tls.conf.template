@@ -124,6 +124,23 @@ server {
         proxy_pass http://qbasair_api;
     }
 
+    # Brand images other sites and mail clients embed (the logo in email
+    # signatures, link previews): readable from any origin, unlike the rest of
+    # the site. (add_header here replaces the server's headers, so the ones
+    # that matter are repeated.)
+    location ~ "^/(icon-192|icon-512|apple-touch-icon|og-image)\.png$" {
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Forwarded-Port $server_port;
+        proxy_pass http://qbasair_web;
+        add_header Cross-Origin-Resource-Policy "cross-origin" always;
+        add_header X-Content-Type-Options "nosniff" always;
+    }
+
     location /_next/static/ {
         proxy_http_version 1.1;
         proxy_set_header Host $host;
