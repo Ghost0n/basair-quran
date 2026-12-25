@@ -121,12 +121,29 @@ wait_ready() {
   return 1
 }
 
+# The server's downloads from GHCR can be cut off mid-layer ("connection reset
+# by peer": the release of ebb4cd2 failed three times on it). Docker keeps the
+# layers already downloaded, so each try resumes where the last one stopped;
+# nothing has been restarted yet, so giving up changes nothing.
+PULL_ATTEMPTS=5
+pull_images() {
+  local tag="$1" attempt=1
+  until compose "${tag}" pull; do
+    if (( attempt >= PULL_ATTEMPTS )); then
+      fail "could not pull the images of ${tag} after ${PULL_ATTEMPTS} tries; the running release was left as it is."
+    fi
+    log "pulling ${tag} was interrupted (try ${attempt}/${PULL_ATTEMPTS}); trying again in $((attempt * 15))s"
+    sleep $((attempt * 15))
+    attempt=$((attempt + 1))
+  done
+}
+
 start_release() {
   local tag="$1"
   log "pulling the images of ${tag}"
   # Every service of the active profiles (Keycloak and its database with the
   # keycloak profile); certbot's `tls` profile stays out.
-  compose "${tag}" pull
+  pull_images "${tag}"
   if keycloak_enabled; then
     log "rendering the Keycloak realm from .env.production"
     install -d -m 700 keycloak keycloak/import
