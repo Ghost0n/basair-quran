@@ -26,7 +26,9 @@ from __future__ import annotations
 
 import argparse
 import os
+import random
 import sys
+import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -52,10 +54,28 @@ def _targets() -> list[tuple[str, str]]:
     return pairs
 
 
-def _download_one(base: str, remote: str, dest: Path, attempts: int = 3) -> int:
+# GitHub's raw host throttles bursts ("503 Backend.max_conn reached", 429): wait
+# and retry, longer each time, rather than failing the deploy on a busy minute.
+RETRYABLE_STATUS = {429, 500, 502, 503, 504}
+MAX_BACKOFF_SECONDS = 60.0
+
+
+def _retry_delay(attempt: int, retry_after: str | None) -> float:
+    """Seconds to wait before attempt `attempt + 1`: the server's Retry-After when it
+    gives one (capped), else 2, 4, 8 … seconds with jitter."""
+    if retry_after:
+        try:
+            return min(max(float(retry_after), 0.0), MAX_BACKOFF_SECONDS)
+        except ValueError:
+            pass
+    return min(2.0 ** attempt, MAX_BACKOFF_SECONDS) * random.uniform(0.75, 1.25)
+
+
+def _download_one(base: str, remote: str, dest: Path, attempts: int = 6, sleep=time.sleep) -> int:
     url = f"{base}/{remote}"
     last_err: Exception | None = None
     for attempt in range(1, attempts + 1):
+        retry_after: str | None = None
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "q-basair-fetch/1"})
             with urllib.request.urlopen(req, timeout=30) as resp:
@@ -66,8 +86,15 @@ def _download_one(base: str, remote: str, dest: Path, attempts: int = 3) -> int:
             tmp.write_bytes(data)
             tmp.replace(dest)
             return len(data)
+        except urllib.error.HTTPError as exc:  # before URLError: it is a subclass
+            last_err = exc
+            if exc.code not in RETRYABLE_STATUS:
+                break  # 404 and the like will not change on a retry
+            retry_after = exc.headers.get("Retry-After") if exc.headers else None
         except (urllib.error.URLError, ValueError, TimeoutError) as exc:  # noqa: PERF203
             last_err = exc
+        if attempt < attempts:
+            sleep(_retry_delay(attempt, retry_after))
     raise RuntimeError(f"failed to fetch {url}: {last_err}")
 
 
@@ -76,7 +103,7 @@ def main() -> int:
     parser.add_argument("--force", action="store_true", help="re-download even if present")
     parser.add_argument("--dest", default=str(os.environ.get("QBASAIR_QCF_FONTS_DEST", DEFAULT_DEST)))
     parser.add_argument("--ref", default=os.environ.get("QBASAIR_QCF_FONTS_REF", DEFAULT_REF))
-    parser.add_argument("--workers", type=int, default=16)
+    parser.add_argument("--workers", type=int, default=8)
     args = parser.parse_args()
 
     dest_dir = Path(args.dest)
