@@ -39,7 +39,7 @@ import { AiPicker } from "./ai-picker";
 import { ChatMarkdown } from "./chat-markdown-view";
 import { textDirection } from "./chat-markdown";
 import { CopyButton } from "./copy-button";
-import { answerAsText } from "./message-text";
+import { answerAsText, APP_ANSWER_LABEL } from "./message-text";
 import { hasMoreAyahs, loadMoreAyahsPool, MORE_AYAHS_STEP } from "./more-ayahs";
 import { RiskConsent, useStudyRisksAccepted } from "./risk-consent";
 import { sessionHistory, type HistoryItem } from "./session-history";
@@ -720,7 +720,7 @@ function BotMessage({
     <div className={`qb-msg bot qb-selectable${isTafssir ? " tafssir" : ""}`} dir={dir}>
       <div className="lbl">
         <Icon name={isTafssir ? "feather" : "scale"} size={11} />
-        {isTafssir ? t("قراءة تفسيرية تجريبية") : t("جواب — مستند على القرآن وحدَه")}
+        {isTafssir ? t("قراءة تفسيرية تجريبية") : t(APP_ANSWER_LABEL)}
       </div>
 
       {sections.length > 0 ? (
@@ -755,7 +755,9 @@ function BotMessage({
       <div className="qb-msg-tools">
         <CopyButton
           label={t("نسخ الجواب")}
-          text={() => answerAsText(response, fallback, (ayah) => `${t("سورة")} ${ayah.surah}: ${formatNumber(ayah.ayah)}`)}
+          text={() =>
+            answerAsText(response, fallback, (ayah) => `${t("سورة")} ${ayah.surah}: ${formatNumber(ayah.ayah)}`, t(APP_ANSWER_LABEL))
+          }
         />
       </div>
     </div>
