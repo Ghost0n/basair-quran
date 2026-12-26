@@ -1231,6 +1231,8 @@ export interface TranslationMeta {
   source: string;
   source_url: string;
   direction: string;
+  /** The published version (QuranEnc's version number), shown beside the text. */
+  version: string;
 }
 
 export interface TranslatedAyah {

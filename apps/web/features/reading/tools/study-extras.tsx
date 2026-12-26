@@ -8,6 +8,7 @@ import { useWorkspace } from "@/features/shell/workspace-context";
 import { useNumerals, usePreferences } from "@/lib/preferences-context";
 import { useRootSpread } from "@/lib/use-root-spread";
 
+import { TranslationSource } from "../translation-source";
 import { useAyahTranslations } from "../use-ayah-translations";
 import { useMorphology } from "../use-morphology";
 
@@ -94,7 +95,10 @@ function Meaning({ selection }: { selection: WordSelection }) {
       {list.map((item) => (
         <figure key={item.meta.key} dir={item.meta.direction === "rtl" ? "rtl" : item.meta.direction === "ltr" ? "ltr" : "auto"} lang={item.meta.language}>
           <p>{item.text}</p>
-          <figcaption>{item.meta.name}</figcaption>
+          {item.footnotes ? <p className="notes">{item.footnotes}</p> : null}
+          <figcaption>
+            <TranslationSource meta={item.meta} />
+          </figcaption>
         </figure>
       ))}
     </section>

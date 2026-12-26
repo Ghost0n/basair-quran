@@ -19,7 +19,7 @@ const api = createQBasairApiClient({ baseUrl: API_BASE_URL });
 export const MAX_TRANSLATIONS = 3;
 
 const SOURCE_LABEL: Record<TranslationInfo["source"], string> = {
-  quranenc: "QuranEnc",
+  quranenc: "QuranEnc.com",
   tanzil: "Tanzil",
 };
 
@@ -125,10 +125,11 @@ export function TranslationsSettings() {
                     </b>
                     {item.translator && item.translator !== item.name ? <span dir="auto">{item.translator}</span> : null}
                     <span className="src">
-                      <a href={item.source_url} target="_blank" rel="noopener noreferrer">
+                      {t("المصدر:")}{" "}
+                      <a href={item.source_url} target="_blank" rel="noopener noreferrer" dir="ltr">
                         {SOURCE_LABEL[item.source]}
                       </a>
-                      {item.version ? ` · ${item.version}` : ""}
+                      {item.version ? ` · ${t("الإصدار {0}", { 0: item.version })}` : ""}
                       {item.kind === "transliteration" ? t(" · حروف لاتينية") : ""}
                     </span>
                   </div>
