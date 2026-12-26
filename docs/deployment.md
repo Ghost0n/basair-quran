@@ -350,12 +350,17 @@ of a manual run) when generated data must be rebuilt:
 | Tag | When | What runs |
 |---|---|---|
 | `[rebuild-db]` | `scripts/build_db.py`, `build_mushaf_layout.py`, `build_morphology.py` or Quran source data changed | `quran.db` + the Madani layout tables, API restarted, API cache emptied; then the offline packs (background) |
-| `[rebuild-translations]` | `scripts/build_translations.py` or `translation_sources.json` changed | `translations.db`, then the offline packs (background, resumable) |
+| `[rebuild-translations]` | `scripts/build_translations.py` or `translation_sources.json` changed | `translations.db` downloaded afresh (Tanzil too), then the offline packs (background) |
 | `[prefill-recitation]` | the reciter catalogue changed | the shared verse-duration cache, `data/cache.db` (background, resumable) |
 | `[prepare-recitations]` | `scripts/build_recitations.py` or `recitation_sources.json` changed, or to prepare more reciters | one recording per surah (background, resumable — below) |
 
 Missing data is built without a tag: `translations.db`, the offline packs and
 `cache.db` are started in the background whenever they don't exist.
+
+Every release also checks the translations, as QuranEnc asks ("take the latest
+version before each release"): one request for QuranEnc's catalogue, then a
+download of the full file of each translation whose version changed, and only
+those. When one changed, the offline packs are rebuilt after it.
 
 ```text
 release: [develop-12] - Publie develop [rebuild-db] [prepare-recitations]
