@@ -1,10 +1,13 @@
 """deploy/server/deploy.sh, wait_ready: the release is live once /api/ready, asked
-through nginx as a visitor would, reports its commit.
+through nginx as a visitor would, reports its commit, and the home page loads.
 
 The third production release fell into this: TLS was on, but the check picked
 HTTPS only if it could see letsencrypt/live/<domain>/fullchain.pem, which certbot
 keeps root-only. The deploy user asked over plain HTTP, got nginx's 301, and the
 release was rolled back although it was healthy.
+
+The 26 December release fell into the opposite: /api/ready answered, but nginx
+still sent pages to web's old container address, and every page was a 502.
 """
 
 from __future__ import annotations
@@ -38,8 +41,9 @@ def function(name: str) -> str:
     return "\n".join(lines[start:end + 1]) + "\n"
 
 
-def wait_ready(tmp_path, *, https: str | None, http: str, domain="basair.example") -> subprocess.CompletedProcess:
-    """Run wait_ready with a stand-in curl: `https` is nginx's HTTPS answer (None: refused)."""
+def wait_ready(tmp_path, *, https: str | None, http: str, domain="basair.example", page="200") -> subprocess.CompletedProcess:
+    """Run wait_ready with a stand-in curl: `https` is nginx's HTTPS answer (None: refused),
+    `page` the home page's HTTP status."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     curl = bin_dir / "curl"
@@ -48,6 +52,7 @@ def wait_ready(tmp_path, *, https: str | None, http: str, domain="basair.example
         "#!/bin/bash\n"
         'echo "$*" >> "$CURL_LOG"\n'
         'case "$*" in\n'
+        f"  *http_code*) printf '%s' '{page}' ;;\n"
         f"  *https://*) {https_branch} ;;\n"
         f"  *) printf '%s' '{http}' ;;\n"
         "esac\n",
@@ -59,8 +64,9 @@ def wait_ready(tmp_path, *, https: str | None, http: str, domain="basair.example
     script = (
         f"ENV_FILE='{env_file}'\nREADY_TIMEOUT=1\n"
         "log() { echo \"$*\"; }\nsleep() { :; }\n"
-        + function("env_value") + function("env_bare") + function("wait_ready")
-        + f"wait_ready {TAG}\n"
+        + function("env_value") + function("env_bare") + function("home_page_status") + function("wait_ready")
+        # The clock starts at the call, so a slow runner still makes one try.
+        + f"SECONDS=0\nwait_ready {TAG}\n"
     )
     env = {"PATH": f"{bin_dir}:{os.environ['PATH']}", "CURL_LOG": str(tmp_path / "curl.log")}
     return subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True, cwd=tmp_path)
@@ -88,3 +94,16 @@ def test_another_commit_or_a_redirect_is_not_ready(tmp_path):
     other.mkdir()
     redirected = wait_ready(other, https=None, http=REDIRECT)
     assert redirected.returncode == 1 and "301 Moved Permanently" in redirected.stdout
+
+
+def test_a_home_page_502_is_not_ready(tmp_path):
+    # The API answers, but nginx can't reach web: the release must not pass.
+    done = wait_ready(tmp_path, https=READY, http=REDIRECT, page="502")
+    assert done.returncode == 1 and "home page: HTTP 502" in done.stdout
+    calls = [line.split() for line in (tmp_path / "curl.log").read_text().splitlines()]
+    assert any(args[-1] == "https://basair.example/" for args in calls)
+
+
+def test_a_redirecting_home_page_is_ready(tmp_path):
+    done = wait_ready(tmp_path, https=READY, http=REDIRECT, page="301")
+    assert done.returncode == 0, done.stdout + done.stderr

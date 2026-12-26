@@ -193,9 +193,18 @@ jobs:
         env:
           TAG: ${{ steps.plan.outputs.tag }}
         run: |
+          # The API and a page: the pages go to another container (web) than
+          # /api/ready, so a release whose pages 502 still passed an API-only check.
           for attempt in $(seq 1 12); do
             body="$(curl -fsS --max-time 10 "https://${PUBLIC_DOMAIN}/api/ready" || true)"
-            case "$body" in *"\"commit\":\"$TAG\""*) echo "https://${PUBLIC_DOMAIN} serves $TAG"; exit 0 ;; esac
+            page="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://${PUBLIC_DOMAIN}/" || true)"
+            case "$body" in *"\"commit\":\"$TAG\""*)
+              case "$page" in 2*|3*) echo "https://${PUBLIC_DOMAIN} serves $TAG (home page: HTTP $page)"; exit 0 ;; esac ;;
+            esac
             sleep 5
           done
+          if [[ "$page" =~ ^5 ]]; then
+            echo "::error::https://${PUBLIC_DOMAIN}/ answers HTTP ${page:-no answer}: the pages are down. On the server: docker compose --env-file .env.production restart nginx"
+            exit 1
+          fi
           echo "::warning::https://${PUBLIC_DOMAIN}/api/ready doesn't report $TAG yet (DNS, TLS or a CDN in between?): ${body:-no answer}"
