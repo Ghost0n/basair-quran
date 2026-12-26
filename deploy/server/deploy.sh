@@ -9,8 +9,9 @@
 #   ./deploy/server/deploy.sh --rollback                     # the release before the current one
 #   ./deploy/server/deploy.sh --tag <sha> --jobs rebuild-db  # plus a data job
 #
-# Steps: pull the images tagged <sha> from GHCR, restart the stack on them,
-# run the data jobs asked for, then wait for /api/ready to report that commit.
+# Steps: pull the images tagged <sha> from GHCR, restart the stack on them
+# (and reload nginx, so it finds the new containers), run the data jobs asked
+# for, then wait for /api/ready to report that commit and the home page to load.
 # If the new release doesn't become ready, the previous one is put back.
 #
 # Data jobs (--jobs, comma-separated; the workflow passes the deploy tags
@@ -102,7 +103,7 @@ set_env_value() {
 }
 
 wait_ready() {
-  local tag="$1" deadline=$((SECONDS + READY_TIMEOUT)) body="" domain
+  local tag="$1" deadline=$((SECONDS + READY_TIMEOUT)) body="" domain page
   domain="$(env_bare QBASAIR_PUBLIC_DOMAIN)"
   while (( SECONDS < deadline )); do
     # Through nginx, as a visitor would: HTTPS first (with a certificate, plain
@@ -116,12 +117,45 @@ wait_ready() {
       body="$(curl -sS --max-time 5 -H "Host: ${domain:-localhost}" http://127.0.0.1/api/ready 2>/dev/null || true)"
     fi
     if [[ "${body}" == *'"db":true'* && "${body}" == *"\"commit\":\"${tag}\""* ]]; then
-      return 0
+      # The pages too, not only the API: on 26 December web came back on a new
+      # address that nginx didn't know, and every page was a 502 while
+      # /api/ready still answered.
+      page="$(home_page_status "${domain}")"
+      if [[ "${page}" =~ ^[23] ]]; then
+        return 0
+      fi
+      body="${body} (home page: HTTP ${page})"
     fi
     sleep 5
   done
   log "last /api/ready answer: ${body:-none}"
   return 1
+}
+
+# The home page's HTTP status through nginx, as a visitor would get it.
+home_page_status() {
+  local domain="$1" code=""
+  if [[ -n "${domain}" ]]; then
+    code="$(curl -sk -o /dev/null -w '%{http_code}' --max-time 10 --resolve "${domain}:443:127.0.0.1" "https://${domain}/" 2>/dev/null || true)"
+  fi
+  if [[ ! "${code}" =~ ^[23] ]]; then
+    code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H "Host: ${domain:-localhost}" http://127.0.0.1/ 2>/dev/null || true)"
+  fi
+  echo "${code:-000}"
+}
+
+# nginx resolves the web and api containers' names once, when it loads its
+# configuration. A release recreates those containers, and Docker may give
+# them new addresses: reload nginx (no dropped connections) so it looks the
+# names up again. Without this, nginx kept sending pages to web's old address
+# on 26 December (connection refused, a 502 on every page).
+reload_nginx() {
+  local tag="$1"
+  if [[ -n "$(compose "${tag}" ps -q nginx 2>/dev/null)" ]]; then
+    compose "${tag}" exec -T nginx nginx -s reload >/dev/null 2>&1 \
+      && log "nginx reloaded (new container addresses)" \
+      || log "WARNING: nginx could not be reloaded; if pages answer 502: docker compose --env-file .env.production restart nginx"
+  fi
 }
 
 # The server's downloads from GHCR can be cut off mid-layer ("connection reset
@@ -155,6 +189,7 @@ start_release() {
   fi
   log "starting ${tag}"
   compose "${tag}" up -d --no-build --remove-orphans
+  reload_nginx "${tag}"
 }
 
 # Keycloak doesn't gate the release (the site serves without it), but a
@@ -238,6 +273,7 @@ if has_job rebuild-db; then
   # build_db.py recreates quran.db without the layout tables: rebuild them.
   compose "${TAG}" run --rm api python scripts/build_mushaf_layout.py
   compose "${TAG}" up -d --no-deps --no-build api worker
+  reload_nginx "${TAG}"
   # The API cache (docs/caching.md) may hold an hour of answers from the old database.
   compose "${TAG}" exec -T nginx sh -c 'rm -rf /var/cache/nginx/qbasair/*' || true
 fi
