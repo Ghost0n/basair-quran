@@ -65,7 +65,8 @@ def wait_ready(tmp_path, *, https: str | None, http: str, domain="basair.example
         f"ENV_FILE='{env_file}'\nREADY_TIMEOUT=1\n"
         "log() { echo \"$*\"; }\nsleep() { :; }\n"
         + function("env_value") + function("env_bare") + function("home_page_status") + function("wait_ready")
-        + f"wait_ready {TAG}\n"
+        # The clock starts at the call, so a slow runner still makes one try.
+        + f"SECONDS=0\nwait_ready {TAG}\n"
     )
     env = {"PATH": f"{bin_dir}:{os.environ['PATH']}", "CURL_LOG": str(tmp_path / "curl.log")}
     return subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True, cwd=tmp_path)
