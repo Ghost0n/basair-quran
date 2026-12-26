@@ -99,7 +99,8 @@ def test_a_home_page_502_is_not_ready(tmp_path):
     # The API answers, but nginx can't reach web: the release must not pass.
     done = wait_ready(tmp_path, https=READY, http=REDIRECT, page="502")
     assert done.returncode == 1 and "home page: HTTP 502" in done.stdout
-    assert "https://basair.example/" in (tmp_path / "curl.log").read_text()
+    calls = [line.split() for line in (tmp_path / "curl.log").read_text().splitlines()]
+    assert any(args[-1] == "https://basair.example/" for args in calls)
 
 
 def test_a_redirecting_home_page_is_ready(tmp_path):
