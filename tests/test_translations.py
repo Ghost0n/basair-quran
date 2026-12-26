@@ -4,6 +4,7 @@ import io
 import json
 import sqlite3
 import sys
+import urllib.parse
 import zipfile
 from pathlib import Path
 
@@ -176,7 +177,7 @@ def test_offline_directory_build(tmp_path):
 def test_each_translation_is_one_full_file_download(tmp_path):
     net = _net()
     bt.build(fetch=net, output=tmp_path / "t.db", languages=["en", "ur"], with_transliteration=False, log=lambda _: None)
-    quranenc = [url for url in net.calls if "quranenc.com" in url]
+    quranenc = [url for url in net.calls if urllib.parse.urlparse(url).hostname == "quranenc.com"]
     assert quranenc == [f"{API}/translations/list", f"{DOWNLOADS}/english_saheeh.zip", f"{DOWNLOADS}/urdu_junagarhi.zip"]
     assert not any("/translation/sura/" in url for url in net.calls)
 
