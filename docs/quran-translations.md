@@ -25,20 +25,37 @@ python scripts/build_translations.py --all                 # every QuranEnc lang
 python scripts/build_translations.py --offline-dir DIR     # air-gapped: pre-downloaded files
 ```
 
-- QuranEnc's catalogue (`/api/v1/translations/list`) is read live. For each wanted language the
-  manifest's preferred keys come first, then the rest of that language's catalogue. If a translation
-  fails validation, the next candidate is tried.
-- Tanzil (`?transID=<id>&type=txt-2`) fills in the languages QuranEnc did not provide.
+- QuranEnc's catalogue (`/api/v1/translations/list`) is read live, never from a cache. For each
+  wanted language the manifest's preferred keys come first, then the rest of that language's
+  catalogue. If a translation fails validation, the next candidate is tried.
+- **Full files, by version (QuranEnc's request):** each QuranEnc translation is downloaded as its
+  full file (the catalogue's `database_url`, a zipped SQLite file), one request per translation,
+  never surah by surah. A translation whose catalogue version equals the one in the existing
+  `translations.db` is kept without a download; only changed versions are fetched. When nothing
+  changed, the database is not rewritten ("Up to date").
+- Tanzil (`?transID=<id>&type=txt-2`) fills in the languages QuranEnc did not provide. Tanzil
+  publishes no versions, so an installed Tanzil text is kept unless `--refresh` is given.
+- If QuranEnc's catalogue is unreachable while QuranEnc translations are installed, the build
+  stops and leaves the database as it is.
 - **Validation:** a translation is installed only when it has exactly the 6,236 Ḥafṣ references,
   with no extras, and at least 98% of ayahs have text. Anything else is skipped with a warning.
 - The output is `data/translations.db` (a generated artifact, git-ignored). It is written to a temp
   file and swapped in atomically; if nothing could be installed, the previous database is kept.
   The API reopens the file on its own after a swap.
-- Downloads are cached in `data/translation_cache/`, so an interrupted build resumes.
-- **Offline layout:** `quranenc/list.json`, `quranenc/<key>/<sura>.json`, `tanzil/<id>.txt`.
+- QuranEnc files are cached in `data/translation_cache/quranenc/<key>-<version>.zip`, so an
+  interrupted build resumes and a new version never comes from an old file. The older
+  one-file-per-URL cache is deleted on the next run.
+- `--changed-marker FILE` creates FILE when the database was rewritten (the deploy uses it to
+  rebuild the offline packs only then).
+- **Offline layout:** `quranenc/list.json`, `quranenc/<key>.zip` (the `database_url` file name),
+  `tanzil/<id>.txt`.
+- The texts are QuranEnc's files as published. Their formatting differs between translations (some
+  carry the ayah number in the text, footnote markers are `[1]` or `1)`): it is kept as it is.
 
-**Deploy:** the workflow builds translations in the background when the commit message carries
-`[rebuild-translations]`, or when `data/translations.db` does not exist yet, and then rebuilds the
+**Deploy:** every release checks QuranEnc's versions in the background and downloads only the
+translations that changed (QuranEnc asks for the latest version before each release). With
+`[rebuild-translations]` in the commit message, or when `data/translations.db` does not exist yet,
+Tanzil is downloaded again too. When the database changed, the deploy rebuilds the
 standalone app's packs (`data/offline/`, served at `/api/offline`) so every installed translation
 can also be downloaded on demand in the Android and iOS app. The host needs outbound HTTPS to
 `quranenc.com` and `tanzil.net`.
@@ -77,6 +94,13 @@ text is otherwise stored verbatim.
   Each shows its translator, source link and version, and a note says what a translation of
   meanings is.
 - **Reader «آية آية»:** under each verse, each chosen translation appears in its own direction and
-  script font (Noto faces loaded on demand by `lib/script-fonts.ts`), with a link to its source.
-  QuranEnc footnotes sit behind «حواشٍ». Transliteration is set in italics.
+  script font (Noto faces loaded on demand by `lib/script-fonts.ts`), followed by its attribution
+  line: «المصدر: QuranEnc.com» (or Tanzil.net), the translation's name and its version number,
+  linked to its source page. QuranEnc footnotes sit behind «حواشٍ». Transliteration is set in
+  italics.
+- **Study panel «معنى الآية»** and the app's **Downloads** list show the same attribution line.
+- **Attribution (QuranEnc's conditions):** wherever a QuranEnc text appears it carries
+  "Source: QuranEnc.com" with the translation's name and version number (`TranslationMeta.version`,
+  returned by `/api/translations/ayahs`). The text is shown exactly as published and is free for
+  every user. The research agent never reads translations.
 - Translations use Ḥafṣ numbering, which matches the v1 Madani Ḥafṣ edition.

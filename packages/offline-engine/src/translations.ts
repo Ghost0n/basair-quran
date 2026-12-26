@@ -49,7 +49,7 @@ export async function ayahTexts(db: SqlDriver | null, rawKeys: string[], refs: [
   const keys = [...new Set(rawKeys.filter(Boolean))].slice(0, MAX_KEYS_PER_REQUEST);
   if (!db || !keys.length || !refs.length) return { translations: [], ayahs: [] };
   const metaRows = await db.all(
-    `SELECT key, language, kind, name, translator, source, source_url, direction FROM translations WHERE key IN (${keys.map(() => "?").join(", ")})`,
+    `SELECT key, language, kind, name, translator, source, source_url, direction, version FROM translations WHERE key IN (${keys.map(() => "?").join(", ")})`,
     keys,
   );
   const meta = new Map(metaRows.map((row) => [row.key as string, row]));

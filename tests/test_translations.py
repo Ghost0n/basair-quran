@@ -1,7 +1,11 @@
 """Quran translations of meanings — build pipeline (trusted sources) and read API."""
 
+import io
 import json
+import sqlite3
 import sys
+import urllib.parse
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -14,14 +18,32 @@ from src.app.core import config  # noqa: E402
 from src.app.services import translation_service  # noqa: E402
 
 API = "https://quranenc.com/api/v1"
+DOWNLOADS = "https://quranenc.com/downloads/sqlite"
 
 
 def _all_refs():
     return [(sura, ayah) for sura in range(1, 115) for ayah in range(1, bt.SURAH_AYAHS[sura - 1] + 1)]
 
 
+def quranenc_zip(key, text, broken=False):
+    """A QuranEnc download: a zip holding `<key>.sqlite` with its `translations` table."""
+    connection = sqlite3.connect(":memory:")
+    connection.execute("CREATE TABLE translations (id INTEGER PRIMARY KEY, sura INTEGER, aya INTEGER, translation TEXT, footnotes TEXT)")
+    connection.executemany(
+        "INSERT INTO translations (sura, aya, translation, footnotes) VALUES (?, ?, ?, ?)",
+        [(s, a, text(s, a), "fn" if (s, a) == (1, 1) else "") for s, a in _all_refs() if not (broken and (s, a) == (114, 6))],
+    )
+    connection.commit()
+    body = connection.serialize()
+    connection.close()
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr(f"{key}.sqlite", body)
+    return buffer.getvalue()
+
+
 class FakeNet:
-    """Serves a QuranEnc catalogue + sura files and Tanzil txt-2 files."""
+    """Serves a QuranEnc catalogue + full translation files and Tanzil txt-2 files."""
 
     def __init__(self, catalogue, quranenc=None, tanzil=None, broken=()):
         self.catalogue = catalogue
@@ -30,22 +52,15 @@ class FakeNet:
         self.broken = set(broken)
         self.calls = []
 
-    def __call__(self, url):
+    def __call__(self, url, cache_name=None):
         self.calls.append(url)
         if url == f"{API}/translations/list":
             if "catalogue" in self.broken:
                 raise bt.TranslationError("offline")
             return json.dumps({"translations": self.catalogue}).encode()
-        if url.startswith(f"{API}/translation/sura/"):
-            key, sura = url.rsplit("/", 2)[-2:]
-            text = self.quranenc[key]
-            rows = [
-                {"id": str(i), "sura": sura, "aya": str(ayah), "arabic_text": "…", "translation": text(int(sura), ayah),
-                 "footnotes": "fn" if (int(sura), ayah) == (1, 1) else ""}
-                for i, ayah in enumerate(range(1, bt.SURAH_AYAHS[int(sura) - 1] + 1))
-                if not (key in self.broken and (int(sura), ayah) == (114, 6))
-            ]
-            return json.dumps({"result": rows}).encode()
+        if url.startswith(f"{DOWNLOADS}/"):
+            key = url.rsplit("/", 1)[-1].removesuffix(".zip")
+            return quranenc_zip(key, self.quranenc[key], broken=key in self.broken)
         trans_id = url.split("transID=")[1].split("&")[0]
         if trans_id not in self.tanzil:
             raise bt.TranslationError("404")
@@ -53,11 +68,16 @@ class FakeNet:
         return ("\n".join(lines) + "\n\n# Tanzil licence footer\n").encode()
 
 
+def _entry(key, language, direction, version, title):
+    return {"key": key, "language_iso_code": language, "direction": direction, "version": version, "title": title,
+            "database_url": f"{DOWNLOADS}/{key}.zip"}
+
+
 CATALOGUE = [
-    {"key": "english_saheeh", "language_iso_code": "en", "direction": "ltr", "version": "1.1.3", "title": "Saheeh International"},
-    {"key": "english_rwwad", "language_iso_code": "en", "direction": "ltr", "version": "1.0.2", "title": "Rowwad Translation Center"},
-    {"key": "urdu_junagarhi", "language_iso_code": "ur", "direction": "rtl", "version": "1.0.0", "title": "محمد جوناگڑھی"},
-    {"key": "french_montada", "language_iso_code": "fr", "direction": "ltr", "version": "1.0.4", "title": "Montada Islamic Foundation"},
+    _entry("english_saheeh", "en", "ltr", "1.1.3", "Saheeh International"),
+    _entry("english_rwwad", "en", "ltr", "1.0.2", "Rowwad Translation Center"),
+    _entry("urdu_junagarhi", "ur", "rtl", "1.0.0", "محمد جوناگڑھی"),
+    _entry("french_montada", "fr", "ltr", "1.0.4", "Montada Islamic Foundation"),
 ]
 
 
@@ -146,14 +166,115 @@ def test_tanzil_parser_keeps_mis_decoded_ellipsis_inside_the_ayah():
 
 def test_offline_directory_build(tmp_path):
     offline = tmp_path / "offline"
-    (offline / "quranenc" / "english_saheeh").mkdir(parents=True)
+    (offline / "quranenc").mkdir(parents=True)
     (offline / "quranenc" / "list.json").write_text(json.dumps({"translations": CATALOGUE[:1]}))
-    net = _net()
-    for sura in range(1, 115):
-        (offline / "quranenc" / "english_saheeh" / f"{sura}.json").write_bytes(net(f"{API}/translation/sura/english_saheeh/{sura}"))
+    (offline / "quranenc" / "english_saheeh.zip").write_bytes(quranenc_zip("english_saheeh", lambda s, a: f"EN {s}:{a}"))
     output = tmp_path / "t.db"
     code = bt.main(["--languages", "en", "--no-transliteration", "--offline-dir", str(offline), "--output", str(output)])
     assert code == 0 and output.exists()
+
+
+def test_each_translation_is_one_full_file_download(tmp_path):
+    net = _net()
+    bt.build(fetch=net, output=tmp_path / "t.db", languages=["en", "ur"], with_transliteration=False, log=lambda _: None)
+    quranenc = [url for url in net.calls if urllib.parse.urlparse(url).hostname == "quranenc.com"]
+    assert quranenc == [f"{API}/translations/list", f"{DOWNLOADS}/english_saheeh.zip", f"{DOWNLOADS}/urdu_junagarhi.zip"]
+    assert not any("/translation/sura/" in url for url in net.calls)
+
+
+def test_quranenc_text_and_footnotes_are_stored_as_published(tmp_path):
+    output = tmp_path / "t.db"
+    bt.build(fetch=_net(), output=output, languages=["en"], with_transliteration=False, log=lambda _: None)
+    installed = bt.load_installed(output)["quranenc:english_saheeh"]
+    assert installed.version == "1.1.3"
+    assert installed.ayahs[(1, 1)] == ("EN 1:1", "fn")
+    assert installed.ayahs[(2, 255)] == ("EN 2:255", None)
+
+
+def test_unchanged_versions_are_not_downloaded_and_the_database_is_untouched(tmp_path):
+    output = tmp_path / "t.db"
+    bt.build(fetch=_net(), output=output, languages=["en", "nl"], log=lambda _: None)
+    stamp = output.stat().st_mtime_ns
+    net = _net()
+    logs = []
+    bt.build(fetch=net, output=output, languages=["en", "nl"], log=logs.append)
+    # Only the catalogue is read: same versions, Tanzil kept.
+    assert net.calls == [f"{API}/translations/list"]
+    assert output.stat().st_mtime_ns == stamp
+    assert any(line.startswith("Up to date") for line in logs)
+
+
+def test_a_new_version_is_downloaded_alone(tmp_path):
+    output = tmp_path / "t.db"
+    bt.build(fetch=_net(), output=output, languages=["en", "ur"], with_transliteration=False, log=lambda _: None)
+    updated = [dict(entry) for entry in CATALOGUE]
+    updated[0]["version"] = "1.1.4"
+    net = _net()
+    net.catalogue = updated
+    net.quranenc["english_saheeh"] = lambda s, a: f"EN2 {s}:{a}"
+    logs = []
+    bt.build(fetch=net, output=output, languages=["en", "ur"], with_transliteration=False, log=logs.append)
+    assert [url for url in net.calls if url.endswith(".zip")] == [f"{DOWNLOADS}/english_saheeh.zip"]
+    installed = bt.load_installed(output)
+    assert installed["quranenc:english_saheeh"].version == "1.1.4"
+    assert installed["quranenc:english_saheeh"].ayahs[(1, 2)] == ("EN2 1:2", None)
+    assert installed["quranenc:urdu_junagarhi"].ayahs[(1, 2)] == ("اردو 1:2", None)
+    assert any("english_saheeh" in line and "(was 1.1.3)" in line for line in logs)
+
+
+def test_refresh_downloads_tanzil_again(tmp_path):
+    output = tmp_path / "t.db"
+    bt.build(fetch=_net(), output=output, languages=["nl"], with_transliteration=False, log=lambda _: None)
+    net = _net()
+    bt.build(fetch=net, output=output, languages=["nl"], with_transliteration=False, refresh=True, log=lambda _: None)
+    assert any("transID=nl.siregar" in url for url in net.calls)
+
+
+def test_unreachable_catalogue_keeps_installed_quranenc_translations(tmp_path):
+    output = tmp_path / "t.db"
+    bt.build(fetch=_net(), output=output, languages=["en"], with_transliteration=False, log=lambda _: None)
+    before = output.read_bytes()
+    with pytest.raises(bt.TranslationError):
+        bt.build(fetch=_net(broken={"catalogue"}), output=output, languages=["en"], with_transliteration=False,
+                 log=lambda _: None)
+    assert output.read_bytes() == before
+
+
+def test_downloads_are_cached_by_version_and_the_catalogue_never(tmp_path, monkeypatch):
+    served = []
+
+    class Response(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    def urlopen(request, timeout=0):
+        served.append(request.full_url)
+        return Response(b"body")
+
+    monkeypatch.setattr(bt.urllib.request, "urlopen", urlopen)
+    fetch = bt.http_fetcher(tmp_path / "cache", delay=0)
+    fetch(f"{API}/translations/list")
+    fetch(f"{API}/translations/list")
+    fetch(f"{DOWNLOADS}/english_saheeh.zip", cache_name="quranenc/english_saheeh-1.1.3.zip")
+    fetch(f"{DOWNLOADS}/english_saheeh.zip", cache_name="quranenc/english_saheeh-1.1.3.zip")
+    fetch(f"{DOWNLOADS}/english_saheeh.zip", cache_name="quranenc/english_saheeh-1.1.4.zip")
+    assert served == [f"{API}/translations/list"] * 2 + [f"{DOWNLOADS}/english_saheeh.zip"] * 2
+
+
+def test_changed_marker_is_written_only_when_the_database_changes(tmp_path):
+    offline = tmp_path / "offline"
+    (offline / "quranenc").mkdir(parents=True)
+    (offline / "quranenc" / "list.json").write_text(json.dumps({"translations": CATALOGUE[:1]}))
+    (offline / "quranenc" / "english_saheeh.zip").write_bytes(quranenc_zip("english_saheeh", lambda s, a: f"EN {s}:{a}"))
+    output, marker = tmp_path / "t.db", tmp_path / "changed"
+    args = ["--languages", "en", "--no-transliteration", "--offline-dir", str(offline), "--output", str(output),
+            "--changed-marker", str(marker)]
+    assert bt.main(args) == 0 and marker.exists()
+    marker.unlink()
+    assert bt.main(args) == 0 and not marker.exists()
 
 
 @pytest.fixture()
@@ -179,6 +300,8 @@ def test_api_catalogue_and_ayahs(api_client, translations_db):
     assert response.status_code == 200
     body = response.json()
     assert [meta["key"] for meta in body["translations"]] == ["quranenc:english_saheeh", "quranenc:urdu_junagarhi"]
+    # The reader shows each text with its source and published version.
+    assert [(meta["source"], meta["version"]) for meta in body["translations"]] == [("quranenc", "1.1.3"), ("quranenc", "1.0.0")]
     assert [(a["surah"], a["ayah"]) for a in body["ayahs"]] == [(1, 1), (1, 2), (1, 3), (2, 255)]
     first = body["ayahs"][0]["texts"]
     assert first[0] == {"key": "quranenc:english_saheeh", "text": "EN 1:1", "footnotes": "fn"}

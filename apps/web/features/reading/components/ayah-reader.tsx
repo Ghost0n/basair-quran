@@ -25,6 +25,7 @@ import { useReaderWindow, type ScrollControls } from "../use-reader-window";
 import { useWordNav } from "../use-word-nav";
 import { useWheelAnywhere } from "../use-wheel-anywhere";
 import { useWebDesign } from "@/lib/use-web-design";
+import { TranslationSource } from "../translation-source";
 import { useAyahTranslations, type AyahTranslation } from "../use-ayah-translations";
 
 import { t } from "@/lib/i18n";
@@ -168,8 +169,8 @@ function AyahPage({
 
 /**
  * The chosen translations of meanings under a verse — each in its own
- * language, direction and script font, attributed to its translator and
- * source. Clearly separate from the Quran text: it is a rendering of the
+ * language, direction and script font, attributed to its source, name and
+ * version («المصدر: QuranEnc.com · … · الإصدار …», QuranEnc's conditions). Clearly separate from the Quran text: it is a rendering of the
  * meanings, not the Quran.
  */
 function AyahTranslations({ items }: { items: AyahTranslation[] | undefined }) {
@@ -185,9 +186,7 @@ function AyahTranslations({ items }: { items: AyahTranslation[] | undefined }) {
         >
           <p style={{ fontFamily: fontStackFor(item.meta.language) }}>{item.text}</p>
           <div className="src" dir="auto">
-            <a href={item.meta.source_url} target="_blank" rel="noopener noreferrer">
-              {item.meta.name}
-            </a>
+            <TranslationSource meta={item.meta} />
             {item.footnotes ? <Footnotes text={item.footnotes} language={item.meta.language} /> : null}
           </div>
         </div>

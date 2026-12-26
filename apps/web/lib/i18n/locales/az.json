@@ -1832,5 +1832,8 @@
  "لفظ «{0}»": "Söz «{0}»",
  "ما لم يذكره الجواب فقط": "Yalnız cavabın xatırlatmadıqları",
  "مصطلحات البحث": "Axtarış terminləri",
- "يفتح في صفحة البحث كل الآيات التي تطابق مصطلحات هذا الجواب، دون ذكاء اصطناعي.": "Bu cavabın terminlərinə uyğun gələn bütün ayələri axtarış səhifəsində, süni intellektsiz açır."
+ "يفتح في صفحة البحث كل الآيات التي تطابق مصطلحات هذا الجواب، دون ذكاء اصطناعي.": "Bu cavabın terminlərinə uyğun gələn bütün ayələri axtarış səhifəsində, süni intellektsiz açır.",
+ "المصدر:": "Mənbə:",
+ "الإصدار {0}": "versiya {0}",
+ "كتبه مساعد بصائر — مستند على القرآن وحدَه": "Basair köməkçisi yazıb — yalnız Qurana əsaslanır"
 }

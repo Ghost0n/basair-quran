@@ -495,7 +495,8 @@ export const MODELS: Record<string, ModelSpec> = {
     {"name": "translator", "type": {"kind": "str"}},
     {"name": "source", "type": {"kind": "str"}},
     {"name": "source_url", "type": {"kind": "str"}},
-    {"name": "direction", "type": {"kind": "str"}}
+    {"name": "direction", "type": {"kind": "str"}},
+    {"name": "version", "type": {"kind": "str"}, "default": ""}
   ],
   "UserPreferences": [
     {"name": "mushaf_edition", "type": {"kind": "literal", "values": ["madani-hafs"]}, "default": "madani-hafs"},

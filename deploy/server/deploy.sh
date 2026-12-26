@@ -16,12 +16,15 @@
 # Data jobs (--jobs, comma-separated; the workflow passes the deploy tags
 # found in the merge commit's message — AGENTS.md → "Deploy tags"):
 #   rebuild-db            quran.db + the Madani layout tables, then restart the API
-#   rebuild-translations  translations.db then the app's offline packs (background)
+#   rebuild-translations  translations.db downloaded afresh (Tanzil too), then the
+#                         app's offline packs (background)
 #   prefill-recitation    the shared verse-duration cache (background)
 #   prepare-recitations   one recording per surah (background, resumable;
 #                         QBASAIR_PREPARE_RECITERS in .env.production)
 # Missing generated data is built without asking: translations.db, the
-# offline packs and the duration cache.
+# offline packs and the duration cache. Every release also checks QuranEnc's
+# translation versions (one catalogue request; only a changed translation is
+# downloaded, as its full file), and rebuilds the packs when one changed.
 #
 # With COMPOSE_PROFILES=keycloak in .env.production (docs/keycloak.md →
 # "Production"), the release's Keycloak image runs too: the realm «qbasair» is
@@ -273,13 +276,20 @@ run_detached_on_files() {
   compose "${TAG}" run -d --rm -v "${APP_DIR}:/repo" -w /repo -e PYTHONPATH=/repo:/app api sh -c "$1" >/dev/null
 }
 packs="python scripts/build_offline_packs.py --output data/offline"
+# QuranEnc asks for the latest version before each release: every deploy
+# compares the installed versions with its catalogue and downloads only what
+# changed (scripts/build_translations.py). The packs follow when the database
+# changed, or when they are due anyway.
+translations="python scripts/build_translations.py --changed-marker data/.translations-changed"
 if has_job rebuild-translations || [[ ! -f data/translations.db ]]; then
-  log "background: translations.db (QuranEnc / Tanzil), then the offline packs"
-  run_detached_on_files "python scripts/build_translations.py && ${packs}"
-elif has_job rebuild-db || [[ ! -f data/offline/manifest.json ]]; then
-  log "background: the offline packs"
-  run_detached_on_files "${packs}"
+  translations="${translations} --refresh"
 fi
+packs_due=0
+if has_job rebuild-db || [[ ! -f data/offline/manifest.json ]]; then
+  packs_due=1
+fi
+log "background: translation versions (QuranEnc / Tanzil), then the offline packs if needed"
+run_detached_on_files "rm -f data/.translations-changed; ${translations}; if [ -f data/.translations-changed ] || [ ${packs_due} = 1 ]; then rm -f data/.translations-changed; ${packs}; fi"
 if has_job prefill-recitation || [[ ! -f data/cache.db ]]; then
   log "background: the shared recitation-duration cache"
   compose "${TAG}" run -d --rm api python scripts/prefill_recitation_cache.py >/dev/null

@@ -1335,6 +1335,7 @@ class TranslationMeta(BaseModel):
     source: str
     source_url: str
     direction: str
+    version: str = ""
 
 
 class TranslatedText(BaseModel):

@@ -99,7 +99,7 @@ def ayah_texts(keys: list[str], refs: list[tuple[int, int]]) -> dict:
         return {"translations": [], "ayahs": []}
     placeholders = ", ".join("?" for _ in keys)
     meta_rows = connection.execute(
-        f"SELECT key, language, kind, name, translator, source, source_url, direction FROM translations WHERE key IN ({placeholders})",
+        f"SELECT key, language, kind, name, translator, source, source_url, direction, version FROM translations WHERE key IN ({placeholders})",
         keys,
     ).fetchall()
     meta = {row["key"]: dict(row) for row in meta_rows}
