@@ -27,6 +27,8 @@ export type PackEntry = {
   translator?: string;
   source?: string;
   source_url?: string;
+  /** A translation's published version (QuranEnc's version number); `version` is the pack's content digest. */
+  translation_version?: string;
   native?: string;
   dir?: string;
   reciter?: string;

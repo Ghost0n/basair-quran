@@ -1832,5 +1832,8 @@
  "لفظ «{0}»": "Palavra «{0}»",
  "ما لم يذكره الجواب فقط": "Só os que a resposta não citou",
  "مصطلحات البحث": "Termos de pesquisa",
- "يفتح في صفحة البحث كل الآيات التي تطابق مصطلحات هذا الجواب، دون ذكاء اصطناعي.": "Abre na página de pesquisa todos os versículos que correspondem aos termos desta resposta, sem IA."
+ "يفتح في صفحة البحث كل الآيات التي تطابق مصطلحات هذا الجواب، دون ذكاء اصطناعي.": "Abre na página de pesquisa todos os versículos que correspondem aos termos desta resposta, sem IA.",
+ "المصدر:": "Fonte:",
+ "الإصدار {0}": "versão {0}",
+ "كتبه مساعد بصائر — مستند على القرآن وحدَه": "Escrito pelo assistente do Basair — baseado só no Alcorão"
 }

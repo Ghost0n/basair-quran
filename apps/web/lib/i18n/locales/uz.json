@@ -1832,5 +1832,8 @@
  "لفظ «{0}»": "So‘z «{0}»",
  "ما لم يذكره الجواب فقط": "Faqat javob keltirmaganlari",
  "مصطلحات البحث": "Qidiruv atamalari",
- "يفتح في صفحة البحث كل الآيات التي تطابق مصطلحات هذا الجواب، دون ذكاء اصطناعي.": "Bu javob atamalariga mos keladigan barcha oyatlarni qidiruv sahifasida, sun’iy intellektsiz ochadi."
+ "يفتح في صفحة البحث كل الآيات التي تطابق مصطلحات هذا الجواب، دون ذكاء اصطناعي.": "Bu javob atamalariga mos keladigan barcha oyatlarni qidiruv sahifasida, sun’iy intellektsiz ochadi.",
+ "المصدر:": "Manba:",
+ "الإصدار {0}": "{0}-versiya",
+ "كتبه مساعد بصائر — مستند على القرآن وحدَه": "Basair yordamchisi yozgan — faqat Qur’onga asoslangan"
 }

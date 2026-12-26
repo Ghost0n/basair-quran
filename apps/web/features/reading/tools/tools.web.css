@@ -73,6 +73,9 @@
 .qb-web .qb-study-meaning figure { margin: 6px 0 0; }
 .qb-web .qb-study-meaning p { margin: 0; font-size: 14.5px; line-height: 1.75; color: var(--fg-2); }
 .qb-web .qb-study-meaning figcaption { margin-top: 4px; font-size: 11.5px; color: var(--fg-3); }
+.qb-web .qb-study-meaning figcaption a { color: inherit; text-decoration: none; }
+.qb-web .qb-study-meaning figcaption a:hover { color: var(--gold-text); text-decoration: underline; }
+.qb-web .qb-study-meaning p.notes { margin-top: 4px; font-size: 12px; line-height: 1.6; color: var(--fg-3); white-space: pre-line; }
 
 @media (prefers-reduced-motion: reduce) {
   .qb-web .qb-selection-bar.is-study { animation: none; }

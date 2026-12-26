@@ -353,7 +353,8 @@ def build(
                 manifest["packs"].append(entry(f"translation-{slug}", "translation", file, meta,
                                                key=item["key"], language=item["language"], name=item["name"],
                                                translator=item["translator"], source=item["source"],
-                                               source_url=item["source_url"], translation_kind=item.get("kind", "translation")))
+                                               source_url=item["source_url"], translation_kind=item.get("kind", "translation"),
+                                               translation_version=item.get("version") or ""))
             tsource.close()
             log(f"translations: {len(translation_items)}")
         else:

@@ -174,7 +174,8 @@ Details in `docs/quran-translations.md`.
   quranenc|tanzil, source_url, terms, version, direction: ltr|rtl, ayah_count}`. It is `[]` when
   `data/translations.db` has not been built.
 - `GET /api/translations/ayahs?keys&refs` returns `{translations: TranslationMeta[], ayahs:
-  [{surah, ayah, texts: [{key, text, footnotes?}]}]}`.
+  [{surah, ayah, texts: [{key, text, footnotes?}]}]}`. `TranslationMeta` is `{key, language, kind,
+  name, translator, source, source_url, direction, version}`: the version is shown with the text.
   - At most 3 keys, and unknown keys are dropped. Refs look like `2:255` or `2:1-7`,
     comma-separated, with at most 400 ayahs; otherwise `422`.
   - Texts are verbatim and use Ḥafṣ numbering.

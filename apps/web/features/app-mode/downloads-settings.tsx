@@ -14,6 +14,7 @@ import { useNumerals } from "@/lib/preferences-context";
 import { activeLocale, t } from "@/lib/i18n";
 
 import { reciterName } from "@/features/recitation/reciter-catalogue";
+import { translationSourceText } from "@/features/reading/translation-source";
 import { languageLabel } from "@/features/settings/translations-settings";
 
 import "./app-mode.css";
@@ -167,7 +168,15 @@ function Downloads() {
       {translations.length ? (
         <div className="qb-downloads-group">
           <h4>{t("ترجمة المعاني")}</h4>
-          {translations.map((pack) => row(pack, `${languageLabel(pack.language ?? "", activeLocale())} — ${pack.name ?? ""}`, pack.translator))}
+          {translations.map((pack) =>
+            row(
+              pack,
+              `${languageLabel(pack.language ?? "", activeLocale())} — ${pack.name ?? ""}`,
+              [pack.translator && pack.translator !== pack.name ? pack.translator : null, translationSourceText({ source: pack.source, version: pack.translation_version })]
+                .filter(Boolean)
+                .join(" · "),
+            ),
+          )}
         </div>
       ) : null}
 
