@@ -333,12 +333,14 @@ Release workflow builds, scans, pushes and deploys that commit. A release:
 4. copies the deploy files to the server (never deleting anything there);
 5. runs `deploy.sh --tag <commit> --jobs <tags>`: pulls (an interrupted
    download is tried again, up to 5 times), restarts on the new
-   images, runs the blocking data jobs, waits up to 5 minutes for
-   `/api/ready` to report `{"db": true, "commit": "<commit>"}` — **if it
-   doesn't, the previous release is started again and the run fails**;
+   images, reloads nginx (so it looks up the new containers' addresses),
+   runs the blocking data jobs, waits up to 5 minutes for
+   `/api/ready` to report `{"db": true, "commit": "<commit>"}` and for the
+   home page to load through nginx — **if they don't, the previous release is
+   started again and the run fails**;
 6. starts the long data jobs in the background, removes the images of older
    releases (keeping the previous one for rollback), and checks the site from
-   outside.
+   outside: `/api/ready` and the home page (a 5xx page fails the run).
 
 Without deploy tags a release takes a few minutes and only swaps the images.
 
@@ -601,13 +603,15 @@ df -h /srv && du -sh data/*            # disk
 - **Resources**: the `QBASAIR_*_MEM_LIMIT` / `*_CPUS` values in
   `.env.production` cap each service; `docker stats` shows the real use.
 - **Monitoring**: point an uptime check (e.g. UptimeRobot, Better Stack) at
-  `https://basairquran.com/api/ready`; it answers 503 when the database is not
-  readable.
+  `https://basairquran.com/api/ready`, which answers 503 when the database is
+  not readable, **and** at `https://basairquran.com/`: the pages come from
+  another container (web), so the API can be up while every page is a 502.
 
 ## Troubleshooting
 
 | Symptom | Look at |
 |---|---|
+| Every page answers `502 Bad Gateway` while `/api/ready` works, and nginx logs `connect() failed (111: Connection refused) while connecting to upstream` | nginx still sends pages to web's old container address (it resolves names when it loads its config). `dc restart nginx` fixes it at once. Since Q-Basair-project-thread-2fdptq every deploy reloads nginx and checks the home page, after this broke the 26 December release. |
 | Release fails at "Deploy" with "did not become ready" | the run's log (the last `/api/ready` answer), then on the server `dc logs api`. The previous release was put back. |
 | `/api/offline/manifest.json` answers 404, and the app finds no translations or packs to download | the background pack build failed. Before Q-Basair-131 it died on `No module named 'src'` (the release doesn't copy `src/`; the job now also reads the image's `/app`). The next deploy rebuilds it while the manifest is missing. To see a failure, run it in the foreground: `dc run --rm -v "$PWD:/repo" -w /repo -e PYTHONPATH=/repo:/app api python scripts/build_offline_packs.py --output data/offline` |
 | …and the last answer is nginx's `301 Moved Permanently` | the check asked over plain HTTP while TLS is on: `deploy.sh` from before Q-Basair-129 picked HTTPS only if it could read `letsencrypt/live/` (root-only). Fixed: it asks over HTTPS first. |
