@@ -144,7 +144,7 @@ required reviewer if every release should wait for a click). Its secrets:
 | Variable | Value | Used by |
 |---|---|---|
 | `QBASAIR_PUBLIC_DOMAIN` | `basairquran.com` | release (site URL baked into the web, outside check) |
-| `QBASAIR_IMAGE_PREFIX` | `ghcr.io/ghost0n/basair-quran` (default) | release |
+| `QBASAIR_IMAGE_PREFIX` | leave unset: `ghcr.io/<repository owner>/basair-quran`, lowercased, follows the repository | release |
 | `NEXT_PUBLIC_AUTH_ENABLED` | `1` (default) | web image build |
 | `QBASAIR_REMOTE_ORIGIN` | `https://basairquran.com` | the iPhone/Android builds (`mobile.yml`): the server the app talks to |
 | `QBASAIR_SITE_URL` | `https://basairquran.com` | the app builds |
@@ -449,6 +449,8 @@ The previous release's images stay on the server. Any of:
   cd /srv/q-basair
   ./deploy/server/deploy.sh --rollback        # the release before the current one
   ./deploy/server/deploy.sh --tag <commit>    # any release whose images are on the server or in GHCR
+  ./deploy/server/deploy.sh --tag <commit> --prefix ghcr.io/ghost0n/basair-quran
+                                              # a release published before a move to another owner
   cat .deploy/history                         # what was deployed, when
   ```
 
@@ -459,6 +461,45 @@ The previous release's images stay on the server. Any of:
 A rollback doesn't undo data jobs: if a release rebuilt `quran.db` with a new
 schema, roll back with `jobs` = `rebuild-db` so the old code gets its database.
 User data (`auth.db`, `app_data.db`) is never rebuilt — for it, see backups.
+
+## Moving the repository to another owner
+
+To give someone the Admin role, the repository must belong to an organization
+(a personal account has a single owner). Settings → Danger Zone → Transfer moves
+it; issues, pull requests, releases, secrets, deploy keys and the repository's
+settings go with it, and old links and git remotes redirect (check the
+`production` environment and the rulesets afterwards). The repository is
+public, so a free organization keeps branch protection, rulesets and the
+`production` environment's rules.
+
+What does not move:
+
+- **The container images.** A package belongs to an account: the releases so far
+  stay at `ghcr.io/ghost0n/basair-quran-*` (public, still pullable), and the
+  repository's token can only publish under the new owner's name. The release
+  workflow therefore publishes to `ghcr.io/<owner>/basair-quran` from the
+  repository's own address, and passes it to `deploy.sh --prefix`; the server
+  keeps each release's address in `.deploy/prefix.<sha>`, so a rollback across
+  the move still pulls the earlier images. A manual run with `image_tag` lets
+  the server choose (the release's kept address, else `.env.production`'s);
+  for an older release add `--prefix ghcr.io/ghost0n/basair-quran` on the server.
+  The repository variable `QBASAIR_IMAGE_PREFIX`, if set, overrides all this:
+  delete it.
+- **GitHub Apps installed on the personal account** (Claude, SonarCloud…):
+  install them on the organization too, for this repository.
+- **SonarCloud**: the project belongs to the personal SonarCloud organization
+  (`SONAR_PROJECT_KEY`, default `ghost0n_q-basair`); re-bind or re-import it
+  under the new organization and set the variable, if Sonar is in use.
+- **The CLA check** skips the owner's own pull requests by name as well
+  (`Ghost0n`): in an organization GitHub reports the owner as a MEMBER.
+
+After the move, update the links that name the old address (they redirect, but
+should say the new one): `apps/web/lib/site.ts` (`SOURCE_URL`), `README.md`,
+`CLA.md`, `.github/ISSUE_TEMPLATE/config.yml`, `.github/CODEOWNERS` if a team
+owns the code, `.env.production.example`, the defaults in `docker-compose.yml`
+and `deploy.sh` (`DEFAULT_PREFIX`), and this guide. On the server nothing needs
+editing: the first release after the move writes the new address into
+`.env.production`.
 
 ## Removing the former research corpus (once)
 
@@ -623,6 +664,7 @@ df -h /srv && du -sh data/*            # disk
 | `Host key verification failed` | the server was reinstalled: refresh `DEPLOY_KNOWN_HOSTS` (`ssh-keyscan`) |
 | `failed to copy: … connection reset by peer` then `could not pull the images of <commit> after 5 tries` | the server's link to GHCR kept dropping; nothing was restarted, the running release is untouched. Rerun the deploy job (the images are already in GHCR) |
 | `denied` when pulling from ghcr.io | the packages `basair-quran-api` / `basair-quran-web` / `basair-quran-keycloak` must stay linked to this repository (Packages → package settings → "Manage Actions access") |
+| `denied` when pushing to ghcr.io after the repository moved | the repository variable `QBASAIR_IMAGE_PREFIX` still names the old owner: delete it (see "Moving the repository to another owner") |
 | The site shows a 502 | `dc ps` — a service still starting (the API builds `quran.db` on first start) or unhealthy (`dc logs`) |
 | A certificate warning | `ls letsencrypt/live/basairquran.com/`; `./deploy/server/tls.sh issue`; with Cloudflare, SSL mode Full (strict) |
 | `tls.sh issue` fails | DNS not pointing here yet (`dig +short basairquran.com`, and the auth domain), or port 80 blocked |
