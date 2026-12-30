@@ -4,7 +4,7 @@ Read and research the Quran with evidence: an authentic Madani mushaf, exact sea
 
 **Use it:** [basairquran.com](https://basairquran.com) · [guide](https://basairquran.com/guide) · [FAQ](https://basairquran.com/faq)
 
-**Status:** public beta ([releases](https://github.com/Ghost0n/basair-quran/releases))
+**Status:** public beta ([releases](https://github.com/qbasair/basair-quran/releases))
 
 ## What it does
 

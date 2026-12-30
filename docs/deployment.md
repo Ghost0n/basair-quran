@@ -50,7 +50,7 @@ Contents:
 | Piece | Where |
 |---|---|
 | Stack | `docker-compose.yml` — `nginx` (the only public entrypoint), `web`, `api`, `worker`, `certbot` (on demand), and with the `keycloak` profile `keycloak` + `keycloak-db` ([Keycloak](#keycloak)) |
-| Images | `ghcr.io/ghost0n/basair-quran-api:<commit>`, `…-web:<commit>` and `…-keycloak:<commit>` (also `:latest`) |
+| Images | `ghcr.io/qbasair/basair-quran-api:<commit>`, `…-web:<commit>` and `…-keycloak:<commit>` (also `:latest`) |
 | nginx | `deploy/nginx/` — HTTP and HTTPS site templates, rate limits, the API cache, security headers (`Cross-Origin-Resource-Policy: same-origin`, except the prepared recitations and the brand images `icon-192/icon-512/apple-touch-icon/og-image.png`, which other sites and mail clients embed, such as the logo in email signatures) |
 | Server scripts | `deploy/server/setup.sh` (once), `deploy.sh` (each release, rollback), `tls.sh` (certificate), `backup.sh` (nightly) |
 | Settings | `/srv/q-basair/.env.production` on the server (template: `.env.production.example`) |
@@ -464,8 +464,10 @@ User data (`auth.db`, `app_data.db`) is never rebuilt — for it, see backups.
 
 ## Moving the repository to another owner
 
-To give someone the Admin role, the repository must belong to an organization
-(a personal account has a single owner). Settings → Danger Zone → Transfer moves
+The repository moved from the personal account `Ghost0n` to the organization
+`qbasair` on 2026-12-30 (to give a collaborator the Admin role, which a
+personal account doesn't have: it has a single owner). The notes below hold
+for that move and any later one. Settings → Danger Zone → Transfer moves
 it; issues, pull requests, releases, secrets, deploy keys and the repository's
 settings go with it, and old links and git remotes redirect (check the
 `production` environment and the rulesets afterwards). The repository is
@@ -495,11 +497,11 @@ What does not move:
 
 After the move, update the links that name the old address (they redirect, but
 should say the new one): `apps/web/lib/site.ts` (`SOURCE_URL`), `README.md`,
-`CLA.md`, `.github/ISSUE_TEMPLATE/config.yml`, `.github/CODEOWNERS` if a team
-owns the code, `.env.production.example`, the defaults in `docker-compose.yml`
-and `deploy.sh` (`DEFAULT_PREFIX`), and this guide. On the server nothing needs
-editing: the first release after the move writes the new address into
-`.env.production`.
+`.github/ISSUE_TEMPLATE/config.yml`, `.env.production.example`, the defaults in
+`docker-compose.yml` and `deploy.sh` (`DEFAULT_PREFIX`), and this guide (done
+for `qbasair`). `CLA.md` names the maintainer by the repository's address: a
+change there is the maintainer's decision. On the server nothing needs editing:
+the first release after the move writes the new address into `.env.production`.
 
 ## Removing the former research corpus (once)
 

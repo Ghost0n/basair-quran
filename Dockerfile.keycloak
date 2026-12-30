@@ -3,7 +3,7 @@
 # «qbasair» (apps/keycloak-theme, Keycloakify) and the 6-digit email code
 # (apps/keycloak-email-code) — built once ("kc.sh build") for PostgreSQL, so
 # the server starts with `start --optimized`. Built, scanned and pushed by
-# .github/workflows/release.yml as ghcr.io/ghost0n/basair-quran-keycloak.
+# .github/workflows/release.yml as ghcr.io/qbasair/basair-quran-keycloak.
 ARG KEYCLOAK_VERSION=26.8.2
 
 # The email-code provider (its unit tests run here too).
