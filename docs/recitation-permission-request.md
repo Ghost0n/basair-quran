@@ -23,7 +23,7 @@ Assalamu alaykum,
 I maintain **Basair** («بصائر», https://basairquran.com), a free Quran reading
 and research app for the web, iPhone and Android. It has no ads, no
 subscriptions and no tracking, and its source code is published under an
-open-source licence (https://github.com/Ghost0n/basair-quran).
+open-source licence (https://github.com/qbasair/basair-quran).
 
 The app lets readers listen to recitations while following the Madani mushaf.
 We would like to use recitations from **[source name]**, and to do it in a
@@ -69,7 +69,7 @@ Basair — https://basairquran.com
 أشرف على تطبيق **«بصائر»** (https://basairquran.com)، وهو تطبيق مجاني لقراءة
 القرآن الكريم والبحث فيه، على الويب وiPhone وAndroid، بلا إعلانات ولا اشتراكات
 ولا تتبّع، وشيفرته منشورة برخصة مفتوحة المصدر
-(https://github.com/Ghost0n/basair-quran).
+(https://github.com/qbasair/basair-quran).
 
 يتيح التطبيق للقارئ الاستماع إلى التلاوة وهو يتابع المصحف المدني. ونودّ استعمال
 تلاوات **[اسم المصدر]** على الوجه الذي ترضونه، ونستأذنكم تحديداً في:

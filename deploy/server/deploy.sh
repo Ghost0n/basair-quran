@@ -50,7 +50,7 @@ STATE_DIR="${APP_DIR}/.deploy"
 TAG=""
 JOBS=""
 PREFIX=""
-DEFAULT_PREFIX="ghcr.io/ghost0n/basair-quran"
+DEFAULT_PREFIX="ghcr.io/qbasair/basair-quran"
 ROLLBACK=0
 READY_TIMEOUT=300
 
