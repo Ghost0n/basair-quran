@@ -33,7 +33,10 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  IMAGE_PREFIX: ${{ vars.QBASAIR_IMAGE_PREFIX || 'ghcr.io/ghost0n/basair-quran' }}
+  # Where the images are published: ghcr.io/<owner>/<repository>, lowercased
+  # (the steps "Registry address" and "What to deploy"), so it follows the
+  # repository if it moves to another owner. The variable overrides it.
+  IMAGE_PREFIX_OVERRIDE: ${{ vars.QBASAIR_IMAGE_PREFIX }}
   PUBLIC_DOMAIN: ${{ vars.QBASAIR_PUBLIC_DOMAIN || 'basairquran.com' }}
 
 jobs:
@@ -55,6 +58,11 @@ jobs:
       - name: Fetch the mushaf fonts
         if: matrix.image == 'web'
         run: python3 scripts/fetch_mushaf_fonts.py
+
+      # A package belongs to an account: after a move to another owner, this
+      # repository's token can only publish under the new owner's name.
+      - name: Registry address
+        run: echo "IMAGE_PREFIX=${IMAGE_PREFIX_OVERRIDE:-ghcr.io/${GITHUB_REPOSITORY,,}}" >> "$GITHUB_ENV"
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
@@ -142,8 +150,14 @@ jobs:
           # bash's own match: piping an empty job list (no deploy tag) into grep gives it no line, and fails.
           if ! [[ "$tag" =~ ^[0-9a-f]{7,40}$ ]]; then echo "Not a commit SHA: $tag" >&2; exit 1; fi
           if ! [[ "$jobs" =~ ^[a-z,-]*$ ]]; then echo "Bad job list: $jobs" >&2; exit 1; fi
+          # The images this run built: where it pushed them. Images given by
+          # image_tag stay where they were published (the server remembers it).
+          prefix=""
+          if [ -z "$INPUT_TAG" ]; then prefix="${IMAGE_PREFIX_OVERRIDE:-ghcr.io/${GITHUB_REPOSITORY,,}}"; fi
+          if ! [[ "$prefix" =~ ^[a-z0-9./_-]*$ ]]; then echo "Bad image address: $prefix" >&2; exit 1; fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "jobs=$jobs" >> "$GITHUB_OUTPUT"
+          echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
           echo "Deploying $tag${jobs:+ with $jobs}" >> "$GITHUB_STEP_SUMMARY"
 
       - name: SSH access to the server
@@ -180,12 +194,13 @@ jobs:
         env:
           TAG: ${{ steps.plan.outputs.tag }}
           JOBS: ${{ steps.plan.outputs.jobs }}
+          PREFIX: ${{ steps.plan.outputs.prefix }}
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           # A token valid for this run only: the server pulls, then forgets it.
           printf '%s' "$REGISTRY_TOKEN" | ssh production "docker login ghcr.io -u '${{ github.actor }}' --password-stdin" >/dev/null
           status=0
-          ssh production "cd /srv/q-basair && ./deploy/server/deploy.sh --tag '$TAG' --jobs '$JOBS'" || status=$?
+          ssh production "cd /srv/q-basair && ./deploy/server/deploy.sh --tag '$TAG' --jobs '$JOBS'${PREFIX:+ --prefix '$PREFIX'}" || status=$?
           ssh production "docker logout ghcr.io" >/dev/null || true
           exit $status
 

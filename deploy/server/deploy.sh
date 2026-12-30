@@ -8,6 +8,15 @@
 #   ./deploy/server/deploy.sh --tag <commit-sha>            # that release's images
 #   ./deploy/server/deploy.sh --rollback                     # the release before the current one
 #   ./deploy/server/deploy.sh --tag <sha> --jobs rebuild-db  # plus a data job
+#   ./deploy/server/deploy.sh --tag <sha> --prefix ghcr.io/<owner>/basair-quran
+#                                    # images published under another address
+#
+# Image address (QBASAIR_IMAGE_PREFIX): the workflow passes --prefix with the
+# address it pushed to, ghcr.io/<repository owner>/basair-quran, which changes
+# if the repository moves to another owner. Each release's address is kept in
+# .deploy/prefix.<sha>, so a rollback across such a move pulls the earlier
+# release from where it was published. Without --prefix: the release's kept
+# address, else .env.production's (the last release's), else the default.
 #
 # Steps: pull the images tagged <sha> from GHCR, restart the stack on them
 # (and reload nginx, so it finds the new containers), run the data jobs asked
@@ -40,15 +49,18 @@ ENV_FILE="${APP_DIR}/.env.production"
 STATE_DIR="${APP_DIR}/.deploy"
 TAG=""
 JOBS=""
+PREFIX=""
+DEFAULT_PREFIX="ghcr.io/ghost0n/basair-quran"
 ROLLBACK=0
 READY_TIMEOUT=300
 
-usage() { sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,/^[^#]/p' "$0" | grep '^#' | sed 's/^# \{0,1\}//'; }
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --tag) TAG="${2:-}"; shift 2 ;;
     --jobs) JOBS="${2:-}"; shift 2 ;;
+    --prefix) PREFIX="${2:-}"; shift 2 ;;
     --rollback) ROLLBACK=1; shift ;;
     --ready-timeout) READY_TIMEOUT="${2:-300}"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
@@ -70,9 +82,10 @@ if [[ "${ROLLBACK}" == "1" ]]; then
   log "rolling back from ${CURRENT:-?} to ${TAG}"
 fi
 [[ -n "${TAG}" ]] || fail "--tag <commit-sha> (or --rollback) is required."
+[[ "${PREFIX}" =~ ^[a-z0-9./_-]*$ ]] || fail "--prefix: not an image address: ${PREFIX}"
 
 compose() {
-  QBASAIR_IMAGE_TAG="$1" QBASAIR_COMMIT_SHA="$1" QBASAIR_RUN_UID="$(id -u)" QBASAIR_RUN_GID="$(id -g)" \
+  QBASAIR_IMAGE_PREFIX="$(release_prefix "$1")" QBASAIR_IMAGE_TAG="$1" QBASAIR_COMMIT_SHA="$1" QBASAIR_RUN_UID="$(id -u)" QBASAIR_RUN_GID="$(id -g)" \
     docker compose --env-file "${ENV_FILE}" "${@:2}"
 }
 
@@ -83,12 +96,34 @@ env_value() { grep -E "^$1=" "${ENV_FILE}" | tail -1 | cut -d= -f2- || true; }
 # A value without its quotes or spaces.
 env_bare() { env_value "$1" | tr -d "\"' "; }
 
+# Where a release's images were published (see "Image address" above).
+env_prefix() { local value; value="$(env_bare QBASAIR_IMAGE_PREFIX)"; echo "${value:-${DEFAULT_PREFIX}}"; }
+release_prefix() { cat "${STATE_DIR}/prefix.$1" 2>/dev/null || env_prefix; }
+
 keycloak_enabled() { [[ ",$(env_bare COMPOSE_PROFILES)," == *",keycloak,"* ]]; }
 
 # The settings, checked before anything changes: the file's form (BOM, CRLF),
 # local addresses left from a test copy, Keycloak's settings.
 bash "${APP_DIR}/deploy/server/check-env.sh" "${ENV_FILE}" \
   || fail "fix .env.production (the lines above), then deploy again — nothing was changed."
+
+# Each release's image address, recorded before anything changes: the running
+# and previous releases (deployed before addresses were kept: .env.production's),
+# then this one.
+record_prefixes() {
+  local known
+  for known in "${CURRENT}" "${PREVIOUS}"; do
+    if [[ -n "${known}" && ! -f "${STATE_DIR}/prefix.${known}" ]]; then
+      env_prefix > "${STATE_DIR}/prefix.${known}"
+    fi
+  done
+  if [[ -n "${PREFIX}" ]]; then
+    echo "${PREFIX}" > "${STATE_DIR}/prefix.${TAG}"
+  elif [[ ! -f "${STATE_DIR}/prefix.${TAG}" ]]; then
+    env_prefix > "${STATE_DIR}/prefix.${TAG}"
+  fi
+}
+record_prefixes
 
 # Written into .env.production once the release is live, so a plain
 # `docker compose --env-file .env.production …` by hand runs it as deploy.sh
@@ -263,6 +298,20 @@ keycloak_sync_realm() {
   [[ "${ok}" == "1" ]] || log "WARNING: the realm's addresses or providers could not be checked: set them in the console (docs/deployment.md → Keycloak)."
 }
 
+prune_images() {
+  local keep="$1" keep_previous="$2" prefix file
+  while read -r prefix; do
+    docker image ls --format '{{.Repository}}:{{.Tag}}' \
+      | grep -E "^${prefix}-(api|web|keycloak):" \
+      | grep -vE ":(${keep}|${keep_previous:-none}|latest)$" \
+      | xargs -r docker image rm >/dev/null 2>&1 || true
+  done < <(cat "${STATE_DIR}"/prefix.* 2>/dev/null | sort -u)
+  for file in "${STATE_DIR}"/prefix.*; do
+    [[ -e "${file}" ]] || continue
+    case "${file##*/prefix.}" in "${keep}"|"${keep_previous}") ;; *) rm -f "${file}" ;; esac
+  done
+}
+
 # 1. The new release.
 start_release "${TAG}"
 
@@ -292,6 +341,7 @@ if [[ "${CURRENT}" != "${TAG}" ]]; then
   [[ -n "${CURRENT}" ]] && echo "${CURRENT}" > "${STATE_DIR}/previous"
   echo "${TAG}" > "${STATE_DIR}/current"
 fi
+set_env_value QBASAIR_IMAGE_PREFIX "$(release_prefix "${TAG}")"
 set_env_value QBASAIR_IMAGE_TAG "${TAG}"
 set_env_value QBASAIR_COMMIT_SHA "${TAG}"
 set_env_value QBASAIR_RUN_UID "$(id -u)"
@@ -337,13 +387,9 @@ if has_job prepare-recitations; then
 fi
 
 # 5. Old images: keep this release and the one before (a quick rollback);
-# remove the other releases' images and anything dangling.
-prefix="$(env_value QBASAIR_IMAGE_PREFIX)"
-prefix="${prefix:-ghcr.io/ghost0n/basair-quran}"
+# remove the other releases' images and anything dangling, under every
+# address a kept release came from; then forget the others' addresses.
 keep_previous="$(cat "${STATE_DIR}/previous" 2>/dev/null || true)"
-docker image ls --format '{{.Repository}}:{{.Tag}}' \
-  | grep -E "^${prefix}-(api|web|keycloak):" \
-  | grep -vE ":(${TAG}|${keep_previous:-none}|latest)$" \
-  | xargs -r docker image rm >/dev/null 2>&1 || true
+prune_images "${TAG}" "${keep_previous}"
 docker image prune -f >/dev/null 2>&1 || true
 log "done"
